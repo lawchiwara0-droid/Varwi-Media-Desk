@@ -1,3 +1,5 @@
+import { withBase } from './assetUrl';
+
 export type VideoPlatform = 'youtube' | 'facebook' | 'tiktok' | 'whatsapp' | 'external';
 
 export interface VideoLinkMeta {
@@ -6,8 +8,8 @@ export interface VideoLinkMeta {
   thumbnailUrl: string | null;
 }
 
-const FALLBACK_THUMB_YT = '/src/assets/images/team_media_worship_action_1796996365972.jpg';
-const FALLBACK_THUMB_FB = '/src/assets/images/team_uniform_choir_hero_1796996367544.jpg';
+const FALLBACK_THUMB_YT = withBase('images/team_media_worship_action_1796996365972.jpg');
+const FALLBACK_THUMB_FB = withBase('images/team_uniform_choir_hero_1796996367544.jpg');
 
 export function extractYouTubeVideoId(url: string): string | null {
   if (!url) return null;

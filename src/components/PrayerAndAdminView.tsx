@@ -34,6 +34,7 @@ import {
 } from '../types';
 import { compressImageFile } from '../utils/imageUpload';
 import { isHeavyRawVideoUrl } from '../utils/videoLinks';
+import { normalizeAssetUrl } from '../utils/assetUrl';
 
 interface Props {
   lang: Language;
@@ -686,7 +687,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
           <div className="rounded-2xl border border-[#D4A72C]/45 bg-white dark:bg-[#102038] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
               <img
-                src={logoUrl}
+                src={normalizeAssetUrl(logoUrl)}
                 alt="Official RCZ Crest"
                 className="w-14 h-14 rounded-full object-cover border-2 border-[#D4A72C] bg-[#102542] shrink-0"
               />
@@ -790,9 +791,8 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                 >
                   <div className="relative h-32 bg-[#0D1A2B]">
                     <img
-                      src={photo.imageUrl}
+                      src={normalizeAssetUrl(photo.imageUrl)}
                       alt={photo.title}
-                      referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
                     />
                   </div>

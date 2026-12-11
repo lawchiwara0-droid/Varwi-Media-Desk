@@ -12,6 +12,7 @@ import {
   type MinistryEvent,
 } from '../types';
 import { compressImageFile } from '../utils/imageUpload';
+import { isSameOriginOrInlineUrl, normalizeAssetUrl } from '../utils/assetUrl';
 
 interface Props {
   lang: Language;
@@ -109,11 +110,12 @@ export const FlyerMakerView: React.FC<Props> = ({
   );
   const [aspect, setAspect] = useState<AspectPreset>('status');
   const [showCrestWatermark, setShowCrestWatermark] = useState(true);
-  const heroOrFirstPhoto =
-    gallery.find((g) => g.isHero)?.imageUrl || gallery[0]?.imageUrl || '';
+  const heroOrFirstPhoto = normalizeAssetUrl(
+    gallery.find((g) => g.isHero)?.imageUrl || gallery[0]?.imageUrl || '',
+  );
   const [usePhotoBg, setUsePhotoBg] = useState<boolean>(Boolean(initialPhotoUrl));
   const [selectedPhotoUrl, setSelectedPhotoUrl] = useState<string>(
-    initialPhotoUrl || heroOrFirstPhoto,
+    normalizeAssetUrl(initialPhotoUrl) || heroOrFirstPhoto,
   );
   const [loadedBgImg, setLoadedBgImg] = useState<HTMLImageElement | null>(null);
   const [loadedLogoImg, setLoadedLogoImg] = useState<HTMLImageElement | null>(null);
@@ -129,7 +131,7 @@ export const FlyerMakerView: React.FC<Props> = ({
   useEffect(() => {
     if (initialPhotoUrl) {
       setUsePhotoBg(true);
-      setSelectedPhotoUrl(initialPhotoUrl);
+      setSelectedPhotoUrl(normalizeAssetUrl(initialPhotoUrl));
     }
   }, [initialPhotoUrl]);
 
@@ -148,46 +150,52 @@ export const FlyerMakerView: React.FC<Props> = ({
       }
     }
     if (initialEvent.imageUrl) {
-      setSelectedPhotoUrl(initialEvent.imageUrl);
+      setSelectedPhotoUrl(normalizeAssetUrl(initialEvent.imageUrl));
       setUsePhotoBg(true);
     }
   }, [initialEvent, lang, presets]);
 
   useEffect(() => {
-    if (!usePhotoBg || !selectedPhotoUrl) {
+    const resolvedPhoto = normalizeAssetUrl(selectedPhotoUrl);
+    if (!usePhotoBg || !resolvedPhoto) {
       setLoadedBgImg(null);
       return;
     }
     let cancelled = false;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!isSameOriginOrInlineUrl(resolvedPhoto)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       if (!cancelled) setLoadedBgImg(img);
     };
     img.onerror = () => {
       if (!cancelled) setLoadedBgImg(null);
     };
-    img.src = selectedPhotoUrl;
+    img.src = resolvedPhoto;
     return () => {
       cancelled = true;
     };
   }, [usePhotoBg, selectedPhotoUrl]);
 
   useEffect(() => {
-    if (!logoUrl) {
+    const resolvedLogo = normalizeAssetUrl(logoUrl);
+    if (!resolvedLogo) {
       setLoadedLogoImg(null);
       return;
     }
     let cancelled = false;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!isSameOriginOrInlineUrl(resolvedLogo)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       if (!cancelled) setLoadedLogoImg(img);
     };
     img.onerror = () => {
       if (!cancelled) setLoadedLogoImg(null);
     };
-    img.src = logoUrl;
+    img.src = resolvedLogo;
     return () => {
       cancelled = true;
     };
@@ -792,7 +800,10 @@ export const FlyerMakerView: React.FC<Props> = ({
 
               <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
                 {selectedPhotoUrl &&
-                !gallery.some((photo) => photo.imageUrl === selectedPhotoUrl) ? (
+                !gallery.some(
+                  (photo) =>
+                    normalizeAssetUrl(photo.imageUrl) === normalizeAssetUrl(selectedPhotoUrl),
+                ) ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -805,7 +816,7 @@ export const FlyerMakerView: React.FC<Props> = ({
                     }`}
                   >
                     <img
-                      src={selectedPhotoUrl}
+                      src={normalizeAssetUrl(selectedPhotoUrl)}
                       alt="Custom background"
                       className="h-full w-full object-cover"
                     />
@@ -813,13 +824,15 @@ export const FlyerMakerView: React.FC<Props> = ({
                 ) : null}
 
                 {gallery.map((photo) => {
-                  const selected = usePhotoBg && selectedPhotoUrl === photo.imageUrl;
+                  const normalizedUrl = normalizeAssetUrl(photo.imageUrl);
+                  const selected =
+                    usePhotoBg && normalizeAssetUrl(selectedPhotoUrl) === normalizedUrl;
                   return (
                     <button
                       key={photo.id}
                       type="button"
                       onClick={() => {
-                        setSelectedPhotoUrl(photo.imageUrl);
+                        setSelectedPhotoUrl(normalizedUrl);
                         setUsePhotoBg(true);
                       }}
                       className={`relative h-14 overflow-hidden rounded-lg border-2 transition-all ${
@@ -829,9 +842,8 @@ export const FlyerMakerView: React.FC<Props> = ({
                       }`}
                     >
                       <img
-                        src={photo.imageUrl}
+                        src={normalizedUrl}
                         alt={photo.title}
-                        referrerPolicy="no-referrer"
                         className="h-full w-full object-cover"
                       />
                     </button>

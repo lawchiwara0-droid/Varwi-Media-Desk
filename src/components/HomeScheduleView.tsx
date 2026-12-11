@@ -25,6 +25,7 @@ import {
   type MinistrySettings,
 } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
+import { normalizeAssetUrl } from '../utils/assetUrl';
 
 interface Props {
   lang: Language;
@@ -70,7 +71,11 @@ export const HomeScheduleView: React.FC<Props> = ({
     const others = gallery.filter((g) => g.id !== heroPhoto?.id);
     return others.length > 0 ? others : gallery;
   }, [gallery, heroPhoto]);
-  const heroUrl = heroPhoto?.imageUrl || HERO_IMAGE_URL;
+  const heroUrl = normalizeAssetUrl(heroPhoto?.imageUrl) || HERO_IMAGE_URL;
+
+  React.useEffect(() => {
+    setHeroImgError(false);
+  }, [heroUrl]);
 
   const flagshipEvents = useMemo(() => {
     return events
@@ -171,7 +176,6 @@ export const HomeScheduleView: React.FC<Props> = ({
           <img
             src={heroUrl}
             alt="Varwi Vokunyengetera Praise and Worship Team"
-            referrerPolicy="no-referrer"
             onError={() => setHeroImgError(true)}
             className="absolute inset-0 h-full w-full object-cover object-center opacity-25"
           />
@@ -258,7 +262,6 @@ export const HomeScheduleView: React.FC<Props> = ({
                   key={heroUrl}
                   src={heroUrl}
                   alt={heroPhoto ? (lang === 'sn' ? heroPhoto.titleShona : heroPhoto.title) : 'Team Showcase'}
-                  referrerPolicy="no-referrer"
                   onError={() => setHeroImgError(true)}
                   className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02]"
                 />
@@ -310,9 +313,8 @@ export const HomeScheduleView: React.FC<Props> = ({
                   {event.imageUrl ? (
                     <div className="relative h-44 w-full bg-[#091526] overflow-hidden">
                       <img
-                        src={event.imageUrl}
+                        src={normalizeAssetUrl(event.imageUrl)}
                         alt={displayTitle}
-                        referrerPolicy="no-referrer"
                         className="h-full w-full object-cover object-center"
                       />
                       <div
@@ -526,9 +528,8 @@ export const HomeScheduleView: React.FC<Props> = ({
                   className="relative h-48 w-full overflow-hidden bg-[#0E2430] text-left"
                 >
                   <img
-                    src={photo.imageUrl}
+                    src={normalizeAssetUrl(photo.imageUrl)}
                     alt={title}
-                    referrerPolicy="no-referrer"
                     className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                   <div
@@ -554,7 +555,7 @@ export const HomeScheduleView: React.FC<Props> = ({
 
                   <button
                     type="button"
-                    onClick={() => onUsePhotoInFlyer(photo.imageUrl)}
+                    onClick={() => onUsePhotoInFlyer(normalizeAssetUrl(photo.imageUrl))}
                     className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl border border-[#D4A72C]/50 text-xs font-semibold text-[#102542] dark:text-[#E5B942] hover:bg-[#D4A72C]/10 transition-colors"
                   >
                     <ImagePlus className="w-3.5 h-3.5 shrink-0" />
@@ -667,9 +668,8 @@ export const HomeScheduleView: React.FC<Props> = ({
                   {event.imageUrl ? (
                     <div className="relative h-44 w-full bg-[#102542] overflow-hidden">
                       <img
-                        src={event.imageUrl}
+                        src={normalizeAssetUrl(event.imageUrl)}
                         alt={displayTitle}
-                        referrerPolicy="no-referrer"
                         className="h-full w-full object-cover"
                       />
                       <div
@@ -755,9 +755,8 @@ export const HomeScheduleView: React.FC<Props> = ({
           >
             <div className="relative bg-black">
               <img
-                src={lightboxPhoto.imageUrl}
+                src={normalizeAssetUrl(lightboxPhoto.imageUrl)}
                 alt={lang === 'sn' ? lightboxPhoto.titleShona : lightboxPhoto.title}
-                referrerPolicy="no-referrer"
                 className="w-full max-h-[68vh] object-contain"
               />
               <button
@@ -784,7 +783,7 @@ export const HomeScheduleView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const url = lightboxPhoto.imageUrl;
+                  const url = normalizeAssetUrl(lightboxPhoto.imageUrl);
                   setLightboxPhoto(null);
                   onUsePhotoInFlyer(url);
                 }}

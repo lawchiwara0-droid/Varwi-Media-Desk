@@ -61,8 +61,9 @@ import { SongbookView } from './components/SongbookView';
 import { FlyerMakerView } from './components/FlyerMakerView';
 import { MembersDirectoryView } from './components/MembersDirectoryView';
 import { PrayerAndAdminView } from './components/PrayerAndAdminView';
+import { normalizeAssetUrl, withBase } from './utils/assetUrl';
 
-const DEFAULT_RCZ_LOGO_URL = '/pwa-512x512.png';
+const DEFAULT_RCZ_LOGO_URL = withBase('pwa-512x512.png');
 
 const STORAGE_KEYS = {
   lang: 'varwi_v1_lang',
@@ -97,10 +98,11 @@ function saveCached<T>(key: string, value: T): void {
 function migrateCachedEvents(raw: MinistryEvent[]): MinistryEvent[] {
   const normalized = raw.map((ev) => {
     const cat = (ev.category as string) === 'pungwe' ? 'all_night' : ev.category;
-    const imgUrl =
+    const rawImg =
       ev.imageUrl && ev.imageUrl.includes('team_group_lawn_hero_1796996584648')
         ? SEED_EVENTS.find((s) => s.id === ev.id)?.imageUrl || ev.imageUrl
         : ev.imageUrl;
+    const imgUrl = rawImg ? normalizeAssetUrl(rawImg) : undefined;
     const congregation = ev.congregation || 'Harare Central';
     return {
       ...ev,
@@ -163,7 +165,10 @@ export default function App() {
     return cached.map((item) =>
       item.imageUrl.includes('team_group_lawn_hero_1796996584648')
         ? SEED_GALLERY[0]
-        : item,
+        : {
+            ...item,
+            imageUrl: normalizeAssetUrl(item.imageUrl),
+          },
     );
   });
   const [flyerBgPhotoUrl, setFlyerBgPhotoUrl] = useState<string | null>(null);
@@ -175,9 +180,10 @@ export default function App() {
   const [adminPin, setAdminPin] = useState<string>(() =>
     loadCached<string>(STORAGE_KEYS.pin, '1234'),
   );
-  const [logoUrl, setLogoUrl] = useState<string>(() =>
-    loadCached<string>(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL),
-  );
+  const [logoUrl, setLogoUrl] = useState<string>(() => {
+    const cachedLogo = loadCached<string>(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL);
+    return normalizeAssetUrl(cachedLogo) || DEFAULT_RCZ_LOGO_URL;
+  });
 
   const isOnline = useOnlineStatus();
   const t = TRANSLATIONS[lang];
@@ -186,10 +192,14 @@ export default function App() {
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"][sizes="192x192"]');
     const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (iconLink) {
-      iconLink.href = logoUrl.startsWith('data:image/') ? logoUrl : '/pwa-192x192.png';
+      iconLink.href = logoUrl.startsWith('data:image/')
+        ? logoUrl
+        : withBase('pwa-192x192.png');
     }
     if (appleLink) {
-      appleLink.href = logoUrl.startsWith('data:image/') ? logoUrl : '/apple-touch-icon.png';
+      appleLink.href = logoUrl.startsWith('data:image/')
+        ? logoUrl
+        : withBase('apple-touch-icon.png');
     }
   }, [logoUrl]);
 
@@ -609,7 +619,7 @@ export default function App() {
             className="flex items-center gap-2.5 text-left font-display text-base sm:text-lg font-bold tracking-tight text-[#102542] dark:text-slate-100 whitespace-nowrap shrink-0 min-h-[44px]"
           >
             <img
-              src={logoUrl}
+              src={normalizeAssetUrl(logoUrl)}
               alt="Reformed Church in Zimbabwe (RCZ) Official Crest"
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border-2 border-[#D4A72C] bg-[#102542] shrink-0"
             />
