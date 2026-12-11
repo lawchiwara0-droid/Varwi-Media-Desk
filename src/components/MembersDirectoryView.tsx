@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ClipboardCopy,
   ClipboardPaste,
   MessageCircle,
   Pencil,
@@ -9,15 +10,20 @@ import {
   Trash2,
   UserCheck,
   UserX,
+  X,
 } from 'lucide-react';
 import { formatMemberRole, type Dictionary } from '../i18n';
 import {
+  BUILDING_PLEDGE_OPTIONS,
   CONGREGATION_PRESETS,
   inferRegionalHub,
   MEMBER_ROLES,
+  type BuildingPledgeStatus,
   type Language,
   type MemberProfile,
   type MemberRole,
+  type MemberSex,
+  type SubscriptionTier,
 } from '../types';
 
 interface Props {
@@ -47,7 +53,32 @@ function matchRole(raw: string): MemberRole {
   return partial ?? 'Vocalist';
 }
 
-function parseBulkLines(text: string): Array<Omit<MemberProfile, 'id' | 'authorId'>> {
+function parseSexToken(token: string): MemberSex | null {
+  const clean = token.trim().toLowerCase();
+  if (clean === 'm' || clean === 'male') return 'M';
+  if (clean === 'f' || clean === 'female') return 'F';
+  return null;
+}
+
+function isPhoneToken(token: string): boolean {
+  const digits = token.replace(/[^0-9]/g, '');
+  return digits.length >= 7 && /^[+\d\s()-]+$/.test(token.trim());
+}
+
+function isRoleToken(token: string): boolean {
+  const lower = token.trim().toLowerCase();
+  return MEMBER_ROLES.some(
+    (r) =>
+      r.toLowerCase() === lower ||
+      r.toLowerCase().includes(lower) ||
+      lower.includes(r.toLowerCase().split('/')[0]),
+  );
+}
+
+function parseBulkLines(
+  text: string,
+  availableHubs: string[],
+): Array<Omit<MemberProfile, 'id' | 'authorId'>> {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -56,29 +87,143 @@ function parseBulkLines(text: string): Array<Omit<MemberProfile, 'id' | 'authorI
   const parsed: Array<Omit<MemberProfile, 'id' | 'authorId'>> = [];
   for (const line of lines) {
     const parts = line.includes('|')
-      ? line.split('|').map((p) => p.trim())
-      : line.split(',').map((p) => p.trim());
+      ? line.split('|').map((p) => p.trim()).filter(Boolean)
+      : line.split(',').map((p) => p.trim()).filter(Boolean);
     if (parts.length < 2) continue;
 
     const fullName = parts[0];
-    const congregation = parts[1] || 'Harare';
-    const role = parts[2] ? matchRole(parts[2]) : 'Vocalist';
-    const phone = parts[3] || '+263 77 000 0000';
-    const isActive =
-      parts[4] !== undefined ? !/inactive|no|false|0/i.test(parts[4]) : true;
+    if (fullName.length < 2) continue;
 
-    if (fullName.length >= 2) {
-      parsed.push({
-        fullName,
-        hub: inferRegionalHub(congregation),
-        congregation,
-        role,
-        phone,
-        isActive,
-      });
+    let sex: MemberSex = 'M';
+    let phone = '';
+    let hub = '';
+    let role: MemberRole = 'Vocalist';
+    let congregation = '';
+    let isActive = true;
+
+    const remaining: string[] = [];
+    for (const token of parts.slice(1)) {
+      const detectedSex = parseSexToken(token);
+      if (detectedSex) {
+        sex = detectedSex;
+        continue;
+      }
+      if (!phone && isPhoneToken(token)) {
+        phone = token;
+        continue;
+      }
+      const matchedHub = availableHubs.find(
+        (h) =>
+          h.toLowerCase() === token.toLowerCase() ||
+          h.toLowerCase().replace(/\s*hub$/i, '') === token.toLowerCase(),
+      );
+      if (!hub && (matchedHub || /hub$/i.test(token))) {
+        hub = matchedHub || token;
+        continue;
+      }
+      if (/^(active|inactive)$/i.test(token)) {
+        isActive = token.toLowerCase() === 'active';
+        continue;
+      }
+      if (isRoleToken(token)) {
+        role = matchRole(token);
+        continue;
+      }
+      remaining.push(token);
     }
+
+    congregation = remaining[0] || 'Harare';
+    const rHuru = remaining[1] || '';
+    if (!hub) {
+      hub = inferRegionalHub(congregation);
+    }
+    if (!phone) {
+      phone = '+263 77 000 0000';
+    }
+
+    parsed.push({
+      fullName,
+      sex,
+      hub,
+      congregation,
+      rHuru,
+      mufundisiNameContact: '',
+      chairpersonNameContact: '',
+      role,
+      phone,
+      verifiedDec2026: false,
+      subscriptionTier: 'working_20',
+      subscriptionPaid2027: false,
+      uniformReady: false,
+      utezoBudgetUpToDate: false,
+      buildingPledgeStatus: 'Not Started',
+      isActive,
+    });
   }
   return parsed;
+}
+
+async function copyTextWithFallback(text: string): Promise<void> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    // Fall through to execCommand fallback
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  try {
+    document.execCommand('copy');
+  } finally {
+    document.body.removeChild(textarea);
+  }
+}
+
+function formatRegisterForWhatsApp(data: {
+  fullName: string;
+  sex?: MemberSex;
+  hub?: string;
+  congregation: string;
+  rHuru?: string;
+  mufundisiNameContact?: string;
+  chairpersonNameContact?: string;
+  phone: string;
+  role: MemberRole;
+  verifiedDec2026?: boolean;
+  subscriptionTier?: SubscriptionTier;
+  subscriptionPaid2027?: boolean;
+  uniformReady?: boolean;
+  utezoBudgetUpToDate?: boolean;
+  buildingPledgeStatus?: BuildingPledgeStatus;
+}): string {
+  const hubName = data.hub || inferRegionalHub(data.congregation);
+  const tierText =
+    data.subscriptionTier === 'student_10' ? '$10 Student' : '$20 Working Class';
+  return [
+    '*RCZ · VARWI VOKUNYENGETERA INTERNATIONAL*',
+    '*31 DEC 2026 CONTINUOUS MEMBER REGISTER*',
+    `1) *Full Name:* ${data.fullName || '[Your Full Name]'}${data.sex ? ` (${data.sex})` : ''}`,
+    `2) *Regional Hub:* ${hubName}`,
+    `3) *Congregation (Ungano):* ${data.congregation || '[Your Congregation]'}`,
+    `4) *R/Huru (Presbytery / Circuit):* ${data.rHuru || '[Your Presbytery / Circuit]'}`,
+    `5) *Mufundisi (Minister) Name & Contact:* ${data.mufundisiNameContact || '[Name & Phone]'}`,
+    `   *Chairperson Name & Contact:* ${data.chairpersonNameContact || '[Name & Phone]'}`,
+    `   *Member Phone / WhatsApp & Role:* ${data.phone || '[Phone]'} · ${data.role}`,
+    '',
+    '*Standing & Readiness Checklist:*',
+    `• Verified by 31 Dec 2026: ${data.verifiedDec2026 ? 'Yes' : 'Pending'}`,
+    `• 2027 Subscription (${tierText}, due 30 Jan 2027): ${data.subscriptionPaid2027 ? 'Paid' : 'Pending'}`,
+    `• Uniform Ready: ${data.uniformReady ? 'Yes' : 'Pending'}`,
+    `• Utezo & Congregation Budget Up to Date: ${data.utezoBudgetUpToDate ? 'Yes' : 'Pending'}`,
+    `• National Conference Center Building Pledge: ${data.buildingPledgeStatus || 'Not Started'}`,
+  ].join('\n');
 }
 
 export const MembersDirectoryView: React.FC<Props> = ({
@@ -96,20 +241,35 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const [congFilter, setCongFilter] = useState<string>('all');
   const [roleFilter, setRoleFilter] = useState<MemberRole | 'all'>('all');
   const [activeOnly, setActiveOnly] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
 
-  // Form state
+  // Add / Update Member Register Drawer State
+  const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
+  const [sex, setSex] = useState<MemberSex>('M');
   const [hub, setHub] = useState<string>(hubs[0] || 'Masvingo Hub');
   const [congregation, setCongregation] = useState('Harare');
+  const [rHuru, setRHuru] = useState('');
+  const [mufundisiNameContact, setMufundisiNameContact] = useState('');
+  const [chairpersonNameContact, setChairpersonNameContact] = useState('');
   const [role, setRole] = useState<MemberRole>('Vocalist');
   const [phone, setPhone] = useState('');
+  const [verifiedDec2026, setVerifiedDec2026] = useState(true);
+  const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>('working_20');
+  const [subscriptionPaid2027, setSubscriptionPaid2027] = useState(false);
+  const [uniformReady, setUniformReady] = useState(false);
+  const [utezoBudgetUpToDate, setUtezoBudgetUpToDate] = useState(true);
+  const [buildingPledgeStatus, setBuildingPledgeStatus] =
+    useState<BuildingPledgeStatus>('Pledged');
   const [isActive, setIsActive] = useState(true);
 
   // Bulk Paste state
   const [showBulk, setShowBulk] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [toast, setToast] = useState('');
+
+  const fullNameInputRef = useRef<HTMLInputElement | null>(null);
 
   const congregationOptions = useMemo(() => {
     const set = new Set<string>(CONGREGATION_PRESETS);
@@ -124,6 +284,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
     return members.filter((m) => {
       const mHub = m.hub || inferRegionalHub(m.congregation);
       if (activeOnly && !m.isActive) return false;
+      if (verifiedOnly && !m.verifiedDec2026) return false;
       if (hubFilter !== 'all' && mHub.toLowerCase() !== hubFilter.toLowerCase()) {
         return false;
       }
@@ -136,38 +297,77 @@ export const MembersDirectoryView: React.FC<Props> = ({
         m.fullName.toLowerCase().includes(q) ||
         mHub.toLowerCase().includes(q) ||
         m.congregation.toLowerCase().includes(q) ||
+        (m.rHuru || '').toLowerCase().includes(q) ||
+        (m.mufundisiNameContact || '').toLowerCase().includes(q) ||
+        (m.chairpersonNameContact || '').toLowerCase().includes(q) ||
         m.role.toLowerCase().includes(q) ||
         m.phone.toLowerCase().includes(q)
       );
     });
-  }, [members, searchQuery, hubFilter, congFilter, roleFilter, activeOnly]);
+  }, [members, searchQuery, hubFilter, congFilter, roleFilter, activeOnly, verifiedOnly]);
 
-  const parsedBulkPreview = useMemo(() => parseBulkLines(bulkText), [bulkText]);
+  const parsedBulkPreview = useMemo(
+    () => parseBulkLines(bulkText, hubs),
+    [bulkText, hubs],
+  );
 
   const flashToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(''), 2600);
+    window.setTimeout(() => setToast(''), 2800);
   };
 
   const resetForm = () => {
     setEditingId(null);
     setFullName('');
+    setSex('M');
     setHub(hubs[0] || 'Masvingo Hub');
     setCongregation('Harare');
+    setRHuru('');
+    setMufundisiNameContact('');
+    setChairpersonNameContact('');
     setRole('Vocalist');
     setPhone('');
+    setVerifiedDec2026(true);
+    setSubscriptionTier('working_20');
+    setSubscriptionPaid2027(false);
+    setUniformReady(false);
+    setUtezoBudgetUpToDate(true);
+    setBuildingPledgeStatus('Pledged');
     setIsActive(true);
+  };
+
+  const openNewMemberForm = () => {
+    if (showAddForm && !editingId) {
+      setShowAddForm(false);
+      return;
+    }
+    resetForm();
+    setShowBulk(false);
+    setShowAddForm(true);
+    window.setTimeout(() => {
+      fullNameInputRef.current?.focus();
+    }, 60);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (fullName.trim().length < 2 || phone.trim().length < 5) return;
-    const payload = {
+    const payload: Omit<MemberProfile, 'id' | 'authorId'> = {
       fullName: fullName.trim(),
+      sex,
       hub: hub || inferRegionalHub(congregation),
       congregation: congregation.trim() || 'Harare',
+      rHuru: rHuru.trim(),
+      mufundisiNameContact: mufundisiNameContact.trim(),
+      chairpersonNameContact: chairpersonNameContact.trim(),
       role,
       phone: phone.trim(),
+      verifiedDec2026,
+      subscriptionTier,
+      subscriptionPaid2027,
+      uniformReady,
+      utezoBudgetUpToDate,
+      buildingPledgeStatus,
       isActive,
     };
 
@@ -177,6 +377,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
       await onAddMember(payload);
     }
     resetForm();
+    setShowAddForm(false);
     flashToast(t.savedToast);
   };
 
@@ -188,30 +389,82 @@ export const MembersDirectoryView: React.FC<Props> = ({
     flashToast(`${parsedBulkPreview.length} · ${t.savedToast}`);
   };
 
+  const handleCopyRegisterForHubLeader = async (member?: MemberProfile) => {
+    const source = member ?? {
+      fullName: fullName.trim(),
+      sex,
+      hub,
+      congregation: congregation.trim(),
+      rHuru: rHuru.trim(),
+      mufundisiNameContact: mufundisiNameContact.trim(),
+      chairpersonNameContact: chairpersonNameContact.trim(),
+      phone: phone.trim(),
+      role,
+      verifiedDec2026,
+      subscriptionTier,
+      subscriptionPaid2027,
+      uniformReady,
+      utezoBudgetUpToDate,
+      buildingPledgeStatus,
+    };
+    const formatted = formatRegisterForWhatsApp(source);
+    await copyTextWithFallback(formatted);
+    flashToast(t.registerCopiedToast);
+  };
+
   const startEdit = (m: MemberProfile) => {
     setEditingId(m.id);
     setFullName(m.fullName);
+    setSex(m.sex || 'M');
     setHub(m.hub || inferRegionalHub(m.congregation));
     setCongregation(m.congregation);
+    setRHuru(m.rHuru || '');
+    setMufundisiNameContact(m.mufundisiNameContact || '');
+    setChairpersonNameContact(m.chairpersonNameContact || '');
     setRole(m.role);
     setPhone(m.phone);
+    setVerifiedDec2026(Boolean(m.verifiedDec2026));
+    setSubscriptionTier(m.subscriptionTier || 'working_20');
+    setSubscriptionPaid2027(Boolean(m.subscriptionPaid2027));
+    setUniformReady(Boolean(m.uniformReady));
+    setUtezoBudgetUpToDate(Boolean(m.utezoBudgetUpToDate));
+    setBuildingPledgeStatus(m.buildingPledgeStatus || 'Not Started');
     setIsActive(m.isActive);
+    setShowBulk(false);
+    setShowAddForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const toggleStatus = async (m: MemberProfile) => {
     await onUpdateMember(m.id, {
       fullName: m.fullName,
+      sex: m.sex,
       hub: m.hub || inferRegionalHub(m.congregation),
       congregation: m.congregation,
+      rHuru: m.rHuru || '',
+      mufundisiNameContact: m.mufundisiNameContact || '',
+      chairpersonNameContact: m.chairpersonNameContact || '',
       role: m.role,
       phone: m.phone,
+      verifiedDec2026: m.verifiedDec2026,
+      subscriptionTier: m.subscriptionTier,
+      subscriptionPaid2027: m.subscriptionPaid2027,
+      uniformReady: m.uniformReady,
+      utezoBudgetUpToDate: m.utezoBudgetUpToDate,
+      buildingPledgeStatus: m.buildingPledgeStatus,
       isActive: !m.isActive,
     });
   };
 
+  const verifiedCount = useMemo(
+    () => members.filter((m) => m.verifiedDec2026).length,
+    [members],
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      {/* Top Heading & Prominent Register Actions */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold text-[#102542] dark:text-slate-100">
             {t.membersHeading}
@@ -221,14 +474,41 @@ export const MembersDirectoryView: React.FC<Props> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowBulk((prev) => !prev)}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-semibold text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 self-start sm:self-auto whitespace-nowrap"
-        >
-          <ClipboardPaste className="w-4 h-4 text-[#D4A72C]" />
-          <span>{t.bulkAddToggle}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={openNewMemberForm}
+            className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold hover:bg-[#e0b43b] transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>{t.addUpdateRegisterBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyRegisterForHubLeader()}
+            className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#102542] text-white dark:bg-slate-800 dark:text-[#E5B942] border border-[#102542] dark:border-[#D4A72C]/50 text-xs sm:text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+          >
+            <ClipboardCopy className="w-4 h-4 shrink-0" />
+            <span>{t.copyMyRegisterBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowBulk((prev) => !prev);
+              setShowAddForm(false);
+            }}
+            className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+              showBulk
+                ? 'bg-[#102542] text-white border-[#102542] dark:bg-slate-800 dark:text-[#E5B942] dark:border-[#D4A72C]'
+                : 'border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <ClipboardPaste className="w-4 h-4 text-[#D4A72C] shrink-0" />
+            <span>{t.bulkAddToggle}</span>
+          </button>
+        </div>
       </div>
 
       {toast ? (
@@ -238,9 +518,392 @@ export const MembersDirectoryView: React.FC<Props> = ({
         </div>
       ) : null}
 
-      {/* Bulk Paste / Add Panel */}
+      {/* Official 31 Dec 2026 Member Register Form */}
+      {showAddForm ? (
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="rounded-2xl border-2 border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-lg font-bold text-[#102542] dark:text-slate-100">
+                {editingId ? t.editMemberTitle : t.addMemberTitle}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.standingSectionLabel}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setShowAddForm(false);
+              }}
+              aria-label={t.adminCancelEdit}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {/* 1) Full Name */}
+            <div>
+              <label
+                htmlFor="member-fullname"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.fullNameLabel}
+              </label>
+              <input
+                ref={fullNameInputRef}
+                id="member-fullname"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder={t.fullNamePlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+
+            {/* Sex (M/F) */}
+            <div>
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                {t.sexLabel}
+              </span>
+              <div
+                role="radiogroup"
+                aria-label={t.sexLabel}
+                className="grid grid-cols-2 gap-2"
+              >
+                {(
+                  [
+                    { value: 'M', label: t.sexMale },
+                    { value: 'F', label: t.sexFemale },
+                  ] as const
+                ).map((opt) => {
+                  const selected = sex === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setSex(opt.value)}
+                      className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                        selected
+                          ? 'bg-[#102542] text-white border-[#102542] dark:bg-[#D4A72C] dark:text-[#102542] dark:border-[#D4A72C]'
+                          : 'border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2) Regional Hub */}
+            <div>
+              <label
+                htmlFor="member-hub"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.regionalHubLabel}
+              </label>
+              <select
+                id="member-hub"
+                value={hub}
+                onChange={(e) => setHub(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              >
+                {hubs.map((h) => (
+                  <option key={h} value={h}>
+                    {h}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 3) Congregation (Ungano) */}
+            <div>
+              <label
+                htmlFor="member-congregation"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.congregationLabel}
+              </label>
+              <input
+                id="member-congregation"
+                type="text"
+                required
+                list="member-congregation-list"
+                maxLength={120}
+                value={congregation}
+                onChange={(e) => setCongregation(e.target.value)}
+                placeholder={t.congregationPlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+              <datalist id="member-congregation-list">
+                {CONGREGATION_PRESETS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+
+            {/* 4) R/Huru (Presbytery / Circuit) */}
+            <div>
+              <label
+                htmlFor="member-rhuru"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.rHuruLabel}
+              </label>
+              <input
+                id="member-rhuru"
+                type="text"
+                maxLength={120}
+                value={rHuru}
+                onChange={(e) => setRHuru(e.target.value)}
+                placeholder={t.rHuruPlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+
+            {/* 5) Mufundisi (Minister) Name & Contact */}
+            <div>
+              <label
+                htmlFor="member-mufundisi"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.mufundisiLabel}
+              </label>
+              <input
+                id="member-mufundisi"
+                type="text"
+                maxLength={140}
+                value={mufundisiNameContact}
+                onChange={(e) => setMufundisiNameContact(e.target.value)}
+                placeholder={t.mufundisiPlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+
+            {/* 6) Chairperson Name & Contact */}
+            <div>
+              <label
+                htmlFor="member-chairperson"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.chairpersonLabel}
+              </label>
+              <input
+                id="member-chairperson"
+                type="text"
+                maxLength={140}
+                value={chairpersonNameContact}
+                onChange={(e) => setChairpersonNameContact(e.target.value)}
+                placeholder={t.chairpersonPlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+
+            {/* 7a) Member Phone / WhatsApp */}
+            <div>
+              <label
+                htmlFor="member-phone"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.phoneLabel}
+              </label>
+              <input
+                id="member-phone"
+                type="tel"
+                required
+                minLength={5}
+                maxLength={32}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={t.phonePlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm font-mono-tabular text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+
+            {/* 7b) Department / Role */}
+            <div>
+              <label
+                htmlFor="member-role"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.roleLabel}
+              </label>
+              <select
+                id="member-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as MemberRole)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              >
+                {MEMBER_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {formatMemberRole(r, lang)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* 8) Verification & Standing Checkboxes */}
+          <div className="pt-4 border-t border-[#EFECE6] dark:border-slate-800 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <span className="text-xs font-bold text-[#102542] dark:text-[#E5B942]">
+                {t.standingSectionLabel}
+              </span>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  {t.subscriptionTierLabel}:
+                </span>
+                {(
+                  [
+                    { value: 'working_20', label: t.tierWorkingLabel },
+                    { value: 'student_10', label: t.tierStudentLabel },
+                  ] as const
+                ).map((tier) => (
+                  <button
+                    key={tier.value}
+                    type="button"
+                    onClick={() => setSubscriptionTier(tier.value)}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                      subscriptionTier === tier.value
+                        ? 'bg-[#102542] text-white border-[#102542] dark:bg-[#D4A72C] dark:text-[#102542] dark:border-[#D4A72C]'
+                        : 'border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {tier.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={verifiedDec2026}
+                  onChange={(e) => setVerifiedDec2026(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                />
+                <span>{t.verifiedDec2026Label}</span>
+              </label>
+
+              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={subscriptionPaid2027}
+                  onChange={(e) => setSubscriptionPaid2027(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                />
+                <span>{t.subscriptionPaidLabel}</span>
+              </label>
+
+              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={uniformReady}
+                  onChange={(e) => setUniformReady(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                />
+                <span>{t.uniformReadyLabel}</span>
+              </label>
+
+              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={utezoBudgetUpToDate}
+                  onChange={(e) => setUtezoBudgetUpToDate(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                />
+                <span>{t.utezoBudgetLabel}</span>
+              </label>
+            </div>
+
+            <div className="max-w-md">
+              <label
+                htmlFor="member-pledge-status"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.buildingPledgeLabel}
+              </label>
+              <select
+                id="member-pledge-status"
+                value={buildingPledgeStatus}
+                onChange={(e) =>
+                  setBuildingPledgeStatus(e.target.value as BuildingPledgeStatus)
+                }
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              >
+                {BUILDING_PLEDGE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE6] dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsActive((prev) => !prev)}
+                className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  isActive
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : 'border-[#E6E1D8] bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                {isActive ? t.activeStatus : t.inactiveStatus}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyRegisterForHubLeader()}
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#D4A72C]/60 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-[#E5B942] hover:bg-[#D4A72C]/10"
+              >
+                <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.copyMyRegisterBtn}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  resetForm();
+                  setShowAddForm(false);
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                {t.adminCancelEdit}
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold hover:bg-[#e0b43b] transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{editingId ? t.saveChanges : t.addMemberBtn}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      ) : null}
+
+      {/* Bulk Paste Members Panel */}
       {showBulk ? (
-        <div className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3">
+        <div className="rounded-2xl border-2 border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-bold text-[#102542] dark:text-slate-100">
               {t.bulkAddTitle}
@@ -257,6 +920,25 @@ export const MembersDirectoryView: React.FC<Props> = ({
             placeholder={t.bulkAddPlaceholder}
             className="w-full px-3.5 py-2.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
           />
+          {parsedBulkPreview.length > 0 ? (
+            <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#091322] border border-[#E6E1D8] dark:border-slate-800 p-3 space-y-1 max-h-36 overflow-y-auto text-xs">
+              {parsedBulkPreview.map((item, idx) => (
+                <div
+                  key={`${item.fullName}-${idx}`}
+                  className="flex flex-wrap items-center gap-x-2 text-slate-700 dark:text-slate-300"
+                >
+                  <span className="font-bold text-[#102542] dark:text-slate-100">
+                    {item.fullName}
+                  </span>
+                  <span>· {item.sex || 'M'}</span>
+                  <span>· {item.hub}</span>
+                  <span>· {item.congregation}</span>
+                  <span>· {item.role}</span>
+                  <span className="font-mono-tabular">· {item.phone}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -280,227 +962,113 @@ export const MembersDirectoryView: React.FC<Props> = ({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Add / Edit Single Member Form */}
-        <form
-          onSubmit={(e) => void handleSubmit(e)}
-          className="lg:col-span-4 rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"
+      {/* Roster List & Filters */}
+      <div className="space-y-4">
+        {/* Regional Hub Filter Chips */}
+        <div
+          role="tablist"
+          aria-label={t.regionalHubLabel}
+          className="flex flex-wrap items-center gap-2"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-[#102542] dark:text-slate-100">
-              {editingId ? t.editMemberTitle : t.addMemberTitle}
-            </h3>
-            {editingId ? (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="text-xs font-semibold text-slate-500 hover:text-[#102542] dark:hover:text-white"
-              >
-                {t.adminCancelEdit}
-              </button>
-            ) : null}
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t.fullNameLabel}
-            </label>
-            <input
-              type="text"
-              required
-              minLength={2}
-              maxLength={120}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder={t.fullNamePlaceholder}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t.regionalHubLabel}
-            </label>
-            <select
-              value={hub}
-              onChange={(e) => setHub(e.target.value)}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
-            >
-              {hubs.map((h) => (
-                <option key={h} value={h}>
-                  {h}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t.congregationLabel}
-            </label>
-            <input
-              type="text"
-              required
-              list="member-congregation-list"
-              maxLength={120}
-              value={congregation}
-              onChange={(e) => setCongregation(e.target.value)}
-              placeholder={t.congregationPlaceholder}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
-            />
-            <datalist id="member-congregation-list">
-              {CONGREGATION_PRESETS.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t.roleLabel}
-            </label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as MemberRole)}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
-            >
-              {MEMBER_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {formatMemberRole(r, lang)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t.phoneLabel}
-            </label>
-            <input
-              type="tel"
-              required
-              minLength={5}
-              maxLength={32}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder={t.phonePlaceholder}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm font-mono-tabular text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
-            />
-          </div>
-
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {isActive ? t.activeStatus : t.inactiveStatus}
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsActive((prev) => !prev)}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                isActive
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                  : 'border-[#E6E1D8] bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              {isActive ? t.activeStatus : t.inactiveStatus}
-            </button>
-          </div>
-
           <button
-            type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold hover:bg-[#e0b43b] transition-colors"
+            type="button"
+            role="tab"
+            aria-selected={hubFilter === 'all'}
+            onClick={() => setHubFilter('all')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+              hubFilter === 'all'
+                ? 'bg-[#D4A72C] text-[#102542]'
+                : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
+            }`}
           >
-            <Plus className="w-4 h-4" />
-            <span>{editingId ? t.saveChanges : t.addMemberBtn}</span>
+            {t.allHubsLabel}
           </button>
-        </form>
+          {hubs.map((hubName) => {
+            const active = hubFilter.toLowerCase() === hubName.toLowerCase();
+            return (
+              <button
+                key={hubName}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setHubFilter(hubName)}
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#D4A72C] text-[#102542] font-bold'
+                    : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
+                }`}
+              >
+                {hubName}
+              </button>
+            );
+          })}
+        </div>
 
-        {/* Roster List & Filters */}
-        <div className="lg:col-span-8 space-y-4">
-          {/* Regional Hub Filter Chips */}
-          <div
-            role="tablist"
-            aria-label={t.regionalHubLabel}
-            className="flex flex-wrap items-center gap-2"
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="relative sm:col-span-2 lg:col-span-2">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t.searchMembersPlaceholder}
+              className="w-full min-h-[44px] pl-10 pr-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+            />
+          </div>
+
+          <select
+            value={congFilter}
+            onChange={(e) => setCongFilter(e.target.value)}
+            aria-label={t.allCongregations}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-medium text-[#102542] dark:text-slate-100"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={hubFilter === 'all'}
-              onClick={() => setHubFilter('all')}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
-                hubFilter === 'all'
-                  ? 'bg-[#D4A72C] text-[#102542]'
-                  : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
-              }`}
-            >
-              {t.allHubsLabel}
-            </button>
-            {hubs.map((hubName) => {
-              const active = hubFilter.toLowerCase() === hubName.toLowerCase();
-              return (
-                <button
-                  key={hubName}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setHubFilter(hubName)}
-                  className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[#D4A72C] text-[#102542] font-bold'
-                      : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
-                  }`}
-                >
-                  {hubName}
-                </button>
-              );
-            })}
-          </div>
+            <option value="all">{t.allCongregations}</option>
+            {congregationOptions.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div className="relative sm:col-span-2 lg:col-span-2">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t.searchMembersPlaceholder}
-                className="w-full min-h-[44px] pl-10 pr-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
-              />
-            </div>
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as MemberRole | 'all')}
+            aria-label={t.allRoles}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-medium text-[#102542] dark:text-slate-100"
+          >
+            <option value="all">{t.allRoles}</option>
+            {MEMBER_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {formatMemberRole(r, lang)}
+              </option>
+            ))}
+          </select>
+        </div>
 
-            <select
-              value={congFilter}
-              onChange={(e) => setCongFilter(e.target.value)}
-              aria-label={t.allCongregations}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-medium text-[#102542] dark:text-slate-100"
-            >
-              <option value="all">{t.allCongregations}</option>
-              {congregationOptions.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as MemberRole | 'all')}
-              aria-label={t.allRoles}
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-medium text-[#102542] dark:text-slate-100"
-            >
-              <option value="all">{t.allRoles}</option>
-              {MEMBER_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {formatMemberRole(r, lang)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-            <span className="font-mono-tabular">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular">
+            <span>
               {filteredMembers.length} / {members.length}
             </span>
+            <span aria-hidden="true">·</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+              {verifiedCount} / {members.length} 31 Dec Verified
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVerifiedOnly((prev) => !prev)}
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl font-semibold border transition-colors ${
+                verifiedOnly
+                  ? 'bg-[#102542] text-white border-[#102542] dark:bg-[#D4A72C] dark:text-[#102542] dark:border-[#D4A72C]'
+                  : 'border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              {t.verifiedOnlyFilter}
+            </button>
+
             <button
               type="button"
               onClick={() => setActiveOnly((prev) => !prev)}
@@ -513,63 +1081,117 @@ export const MembersDirectoryView: React.FC<Props> = ({
               {t.activeOnly}
             </button>
           </div>
+        </div>
 
-          {filteredMembers.length === 0 ? (
-            <div className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-8 text-center text-sm text-slate-600 dark:text-slate-300">
-              {t.noMembersFound}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredMembers.map((member) => {
-                const memberHub = member.hub || inferRegionalHub(member.congregation);
-                const digits = normalizeWhatsAppDigits(member.phone);
-                const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(
-                  `Mhoroi / Greetings ${member.fullName} (${memberHub} · ${member.congregation}), Varwi Vokunyengetera Media Team:`,
-                )}`;
+        {filteredMembers.length === 0 ? (
+          <div className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+            {t.noMembersFound}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredMembers.map((member) => {
+              const memberHub = member.hub || inferRegionalHub(member.congregation);
+              const digits = normalizeWhatsAppDigits(member.phone);
+              const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(
+                `Mhoroi / Greetings ${member.fullName} (${memberHub} · ${member.congregation}), Varwi Vokunyengetera Media Team:`,
+              )}`;
+              const tierAmount = member.subscriptionTier === 'student_10' ? '$10' : '$20';
 
-                return (
-                  <article
-                    key={member.id}
-                    className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 flex flex-col justify-between gap-4"
-                  >
+              return (
+                <article
+                  key={member.id}
+                  className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#8C6A10] dark:text-[#E5B942]">
+                      <span>{formatMemberRole(member.role, lang)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#0F6E6E] dark:text-[#57B8B8] font-semibold">
+                        {memberHub}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#102542] dark:text-slate-200 font-semibold">
+                        {member.congregation}
+                      </span>
+                      {member.sex ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono-tabular text-slate-600 dark:text-slate-300">
+                            {member.sex}
+                          </span>
+                        </>
+                      ) : null}
+                    </div>
+
                     <div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#8C6A10] dark:text-[#E5B942]">
-                        <span>{formatMemberRole(member.role, lang)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-[#0F6E6E] dark:text-[#57B8B8] font-semibold">
-                          {memberHub}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-[#102542] dark:text-slate-200 font-semibold">
-                          {member.congregation}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span
-                          className={
-                            member.isActive
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }
-                        >
-                          {member.isActive ? t.activeStatus : t.inactiveStatus}
-                        </span>
-                      </div>
-
-                      <h3 className="mt-1.5 text-lg font-bold text-[#102542] dark:text-slate-100">
+                      <h3 className="text-lg font-bold text-[#102542] dark:text-slate-100">
                         {member.fullName}
                       </h3>
-
-                      <p className="mt-1 text-xs font-mono-tabular text-slate-600 dark:text-slate-300">
+                      <p className="mt-0.5 text-xs font-mono-tabular text-slate-600 dark:text-slate-300">
                         {member.phone}
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-[#EFECE6] dark:border-slate-800 flex items-center justify-between gap-2">
+                    {(member.rHuru || member.mufundisiNameContact || member.chairpersonNameContact) ? (
+                      <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5 pt-1">
+                        {member.rHuru ? (
+                          <p>
+                            <span className="font-semibold text-[#102542] dark:text-slate-200">
+                              R/Huru:
+                            </span>{' '}
+                            {member.rHuru}
+                          </p>
+                        ) : null}
+                        {member.mufundisiNameContact ? (
+                          <p>
+                            <span className="font-semibold text-[#102542] dark:text-slate-200">
+                              Mufundisi:
+                            </span>{' '}
+                            {member.mufundisiNameContact}
+                          </p>
+                        ) : null}
+                        {member.chairpersonNameContact ? (
+                          <p>
+                            <span className="font-semibold text-[#102542] dark:text-slate-200">
+                              Chairperson:
+                            </span>{' '}
+                            {member.chairpersonNameContact}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {/* Clean Unboxed Verification & Standing Line */}
+                    <div className="pt-2 border-t border-[#EFECE6] dark:border-slate-800/80 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                      <span
+                        className={
+                          member.verifiedDec2026
+                            ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                            : 'text-amber-700 dark:text-amber-400 font-semibold'
+                        }
+                      >
+                        {member.verifiedDec2026 ? '31 Dec Verified' : 'Verify Pending'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Sub {tierAmount}: {member.subscriptionPaid2027 ? 'Paid' : 'Due 30 Jan'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>Uniform: {member.uniformReady ? 'Ready' : 'Pending'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Utezo: {member.utezoBudgetUpToDate ? 'OK' : 'Pending'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Pledge: {member.buildingPledgeStatus || 'Not Started'}</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-[#EFECE6] dark:border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                       <a
                         href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
                       >
                         <MessageCircle className="w-4 h-4 shrink-0" />
                         <span>{t.whatsappMemberBtn}</span>
@@ -577,41 +1199,65 @@ export const MembersDirectoryView: React.FC<Props> = ({
 
                       <button
                         type="button"
-                        onClick={() => void toggleStatus(member)}
-                        aria-label={`Toggle active status for ${member.fullName}`}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        onClick={() => void handleCopyRegisterForHubLeader(member)}
+                        aria-label={`${t.copyCardRegisterBtn} ${member.fullName}`}
+                        className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3 py-2 rounded-xl border border-[#D4A72C]/60 text-[#102542] dark:text-[#E5B942] text-xs font-semibold hover:bg-[#D4A72C]/10 whitespace-nowrap"
                       >
-                        {member.isActive ? (
-                          <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <UserX className="w-4 h-4 text-slate-400" />
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => startEdit(member)}
-                        aria-label={`${t.editBtn} ${member.fullName}`}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-[#E5B942] hover:bg-slate-50 dark:hover:bg-slate-800"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void onDeleteMember(member.id)}
-                        aria-label={`${t.deleteBtn} ${member.fullName}`}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                      >
-                        <Trash2 className="w-4 h-4" />
+                        <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.copyCardRegisterBtn}</span>
                       </button>
                     </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-xs font-semibold ${
+                          member.isActive
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {member.isActive ? t.activeStatus : t.inactiveStatus}
+                      </span>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void toggleStatus(member)}
+                          aria-label={`Toggle active status for ${member.fullName}`}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          {member.isActive ? (
+                            <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <UserX className="w-4 h-4 text-slate-400" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => startEdit(member)}
+                          aria-label={`${t.editBtn} ${member.fullName}`}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-[#E5B942] hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteMember(member.id)}
+                          aria-label={`${t.deleteBtn} ${member.fullName}`}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

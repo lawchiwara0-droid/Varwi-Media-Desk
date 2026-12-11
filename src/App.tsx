@@ -96,7 +96,24 @@ function saveCached<T>(key: string, value: T): void {
 }
 
 function migrateCachedEvents(raw: MinistryEvent[]): MinistryEvent[] {
+  const seedFlagshipMap = new Map(
+    SEED_EVENTS.filter(
+      (se) => se.id === 'evt-annual-seminar' || se.id === 'evt-main-conference',
+    ).map((se) => [se.id, se]),
+  );
+
   const normalized = raw.map((ev) => {
+    const seedFlagship = seedFlagshipMap.get(ev.id);
+    if (
+      seedFlagship &&
+      (ev.dateIso === '2027-04-16' ||
+        ev.dateIso === '2027-08-27' ||
+        ev.title.includes('Annual Seminar (Varwi') ||
+        ev.title.includes('Main Varwi Vokunyengetera'))
+    ) {
+      return seedFlagship;
+    }
+
     const cat = (ev.category as string) === 'pungwe' ? 'all_night' : ev.category;
     const rawImg =
       ev.imageUrl && ev.imageUrl.includes('team_group_lawn_hero_1796996584648')
@@ -127,10 +144,23 @@ function migrateCachedEvents(raw: MinistryEvent[]): MinistryEvent[] {
 }
 
 function migrateCachedMembers(raw: MemberProfile[]): MemberProfile[] {
-  return raw.map((m) => ({
-    ...m,
-    hub: m.hub || SEED_MEMBERS.find((sm) => sm.id === m.id)?.hub || inferRegionalHub(m.congregation),
-  }));
+  return raw.map((m) => {
+    const seed = SEED_MEMBERS.find((sm) => sm.id === m.id);
+    return {
+      ...m,
+      sex: m.sex || seed?.sex,
+      hub: m.hub || seed?.hub || inferRegionalHub(m.congregation),
+      rHuru: m.rHuru ?? seed?.rHuru ?? '',
+      mufundisiNameContact: m.mufundisiNameContact ?? seed?.mufundisiNameContact ?? '',
+      chairpersonNameContact: m.chairpersonNameContact ?? seed?.chairpersonNameContact ?? '',
+      verifiedDec2026: m.verifiedDec2026 ?? seed?.verifiedDec2026 ?? false,
+      subscriptionTier: m.subscriptionTier ?? seed?.subscriptionTier ?? 'working_20',
+      subscriptionPaid2027: m.subscriptionPaid2027 ?? seed?.subscriptionPaid2027 ?? false,
+      uniformReady: m.uniformReady ?? seed?.uniformReady ?? false,
+      utezoBudgetUpToDate: m.utezoBudgetUpToDate ?? seed?.utezoBudgetUpToDate ?? false,
+      buildingPledgeStatus: m.buildingPledgeStatus ?? seed?.buildingPledgeStatus ?? 'Not Started',
+    };
+  });
 }
 
 export default function App() {
@@ -173,6 +203,14 @@ export default function App() {
   });
   const [flyerBgPhotoUrl, setFlyerBgPhotoUrl] = useState<string | null>(null);
   const [flyerPrefillEvent, setFlyerPrefillEvent] = useState<MinistryEvent | null>(null);
+  const [flyerPrefillNotice, setFlyerPrefillNotice] = useState<{
+    nonce: number;
+    title: string;
+    hub: string;
+    congregation: string;
+    message: string;
+    dateVenue: string;
+  } | null>(null);
   const [settings, setSettings] = useState<MinistrySettings>(() => ({
     ...DEFAULT_SETTINGS,
     ...loadCached<Partial<MinistrySettings>>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
@@ -692,11 +730,19 @@ export default function App() {
             gallery={gallery}
             onUpdateEvent={handleUpdateEvent}
             onCreateFlyerFromEvent={(ev) => {
+              setFlyerPrefillNotice(null);
               setFlyerPrefillEvent(ev);
               setFlyerBgPhotoUrl(ev.imageUrl || null);
               setActiveTab('flyer');
             }}
+            onCreateFlyerFromNotice={(notice) => {
+              setFlyerPrefillEvent(null);
+              setFlyerBgPhotoUrl(null);
+              setFlyerPrefillNotice({ ...notice, nonce: Date.now() });
+              setActiveTab('flyer');
+            }}
             onUsePhotoInFlyer={(imageUrl) => {
+              setFlyerPrefillNotice(null);
               setFlyerPrefillEvent(null);
               setFlyerBgPhotoUrl(imageUrl);
               setActiveTab('flyer');
@@ -715,6 +761,7 @@ export default function App() {
             logoUrl={logoUrl}
             initialPhotoUrl={flyerBgPhotoUrl}
             initialEvent={flyerPrefillEvent}
+            initialNotice={flyerPrefillNotice}
           />
         )}
         {activeTab === 'members' && (

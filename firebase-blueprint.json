@@ -278,6 +278,11 @@
           "maxLength": 120,
           "description": "Member full name."
         },
+        "sex": {
+          "type": "string",
+          "enum": ["M", "F"],
+          "description": "Member sex (M or F)."
+        },
         "hub": {
           "type": "string",
           "minLength": 2,
@@ -310,6 +315,50 @@
           "minLength": 5,
           "maxLength": 32,
           "description": "Phone or WhatsApp number."
+        },
+        "rHuru": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "R/Huru (Presbytery / Circuit)."
+        },
+        "mufundisiNameContact": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140,
+          "description": "Mufundisi (Minister) Name & Contact."
+        },
+        "chairpersonNameContact": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140,
+          "description": "Chairperson Name & Contact."
+        },
+        "verifiedDec2026": {
+          "type": "boolean",
+          "description": "Verified on continuous register by 31 Dec 2026."
+        },
+        "subscriptionTier": {
+          "type": "string",
+          "enum": ["working_20", "student_10"],
+          "description": "2027 Subscription tier ($20 Working Class or $10 Student)."
+        },
+        "subscriptionPaid2027": {
+          "type": "boolean",
+          "description": "2027 Subscription paid (due 30 Jan 2027)."
+        },
+        "uniformReady": {
+          "type": "boolean",
+          "description": "Official uniform ready (Ladies chitenge or Gents black shirt/trousers & beige blazer)."
+        },
+        "utezoBudgetUpToDate": {
+          "type": "boolean",
+          "description": "Utezo & Congregation Budget up to date."
+        },
+        "buildingPledgeStatus": {
+          "type": "string",
+          "enum": ["Not Started", "Pledged", "Partial", "Paid in Full"],
+          "description": "National Conference Center Building Pledge status."
         },
         "isActive": {
           "type": "boolean",

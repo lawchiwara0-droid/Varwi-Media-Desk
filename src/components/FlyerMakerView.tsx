@@ -14,6 +14,15 @@ import {
 import { compressImageFile } from '../utils/imageUpload';
 import { isSameOriginOrInlineUrl, normalizeAssetUrl } from '../utils/assetUrl';
 
+export interface FlyerNoticePrefill {
+  nonce: number;
+  title: string;
+  hub: string;
+  congregation: string;
+  message: string;
+  dateVenue: string;
+}
+
 interface Props {
   lang: Language;
   t: Dictionary;
@@ -22,6 +31,7 @@ interface Props {
   logoUrl: string;
   initialPhotoUrl?: string | null;
   initialEvent?: MinistryEvent | null;
+  initialNotice?: FlyerNoticePrefill | null;
 }
 
 type AspectPreset = 'status' | 'square';
@@ -35,7 +45,17 @@ function loadFlyerPresets(): FlyerPreset[] {
     const parsed = JSON.parse(raw) as FlyerPreset[];
     if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_FLYER_PRESETS;
     const byId = new Map(parsed.map((p) => [p.id, p]));
-    const merged: FlyerPreset[] = DEFAULT_FLYER_PRESETS.map((def) => byId.get(def.id) ?? def);
+    const merged: FlyerPreset[] = DEFAULT_FLYER_PRESETS.map((def) => {
+      const saved = byId.get(def.id);
+      if (!saved) return def;
+      if (
+        (def.id === 'annual_seminar' && saved.dateVenue.includes('April 2027')) ||
+        (def.id === 'main_conference' && saved.dateVenue.includes('August 2027'))
+      ) {
+        return def;
+      }
+      return saved;
+    });
     for (const item of parsed) {
       if (!DEFAULT_FLYER_PRESETS.some((def) => def.id === item.id)) {
         merged.push(item);
@@ -85,20 +105,21 @@ export const FlyerMakerView: React.FC<Props> = ({
   logoUrl,
   initialPhotoUrl,
   initialEvent,
+  initialNotice,
 }) => {
   const [presets, setPresets] = useState<FlyerPreset[]>(loadFlyerPresets);
   const [activePresetId, setActivePresetId] = useState<string>(presets[0]?.id ?? 'annual_seminar');
   const [presetName, setPresetName] = useState<string>(
     lang === 'sn'
-      ? presets[0]?.labelSn || 'Semina yeGore'
-      : presets[0]?.labelEn || 'Annual Seminar',
+      ? presets[0]?.labelSn || 'Semina 2027 (19–22 Kukadzi)'
+      : presets[0]?.labelEn || 'Seminar 2027 (Feb 19–22)',
   );
   const [bannerTag, setBannerTag] = useState('REFORMED CHURCH IN ZIMBABWE (RCZ) · MEDIA DEPT');
   const [title, setTitle] = useState(
-    presets[0]?.title || 'Annual Seminar (Varwi Vokunyengetera International)',
+    presets[0]?.title || 'Varwi Vokunyengetera Seminar 2027',
   );
   const [hub, setHub] = useState<string>(
-    presets[0]?.hub || hubs[0] || 'Harare Hub',
+    presets[0]?.hub || hubs[0] || 'Masvingo Hub',
   );
   const [congregation, setCongregation] = useState(
     presets[0]?.congregation || 'Harare Central & National Delegates',
@@ -154,6 +175,17 @@ export const FlyerMakerView: React.FC<Props> = ({
       setUsePhotoBg(true);
     }
   }, [initialEvent, lang, presets]);
+
+  useEffect(() => {
+    if (!initialNotice) return;
+    setUsePhotoBg(false);
+    setTemplate('royal_navy');
+    setTitle(initialNotice.title);
+    setHub(initialNotice.hub);
+    setCongregation(initialNotice.congregation);
+    setMessage(initialNotice.message);
+    setDateVenue(initialNotice.dateVenue);
+  }, [initialNotice]);
 
   useEffect(() => {
     const resolvedPhoto = normalizeAssetUrl(selectedPhotoUrl);
@@ -695,7 +727,7 @@ export const FlyerMakerView: React.FC<Props> = ({
             <textarea
               id="flyer-message"
               rows={4}
-              maxLength={320}
+              maxLength={480}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={t.flyerMessagePlaceholder}

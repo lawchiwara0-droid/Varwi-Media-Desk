@@ -123,10 +123,14 @@ service cloud.firestore {
           'authorId', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'fullName', 'hub', 'congregation', 'role', 'phone', 'isActive',
-          'authorId', 'createdAt', 'updatedAt'
+          'fullName', 'sex', 'hub', 'congregation', 'role', 'phone',
+          'rHuru', 'mufundisiNameContact', 'chairpersonNameContact',
+          'verifiedDec2026', 'subscriptionTier', 'subscriptionPaid2027',
+          'uniformReady', 'utezoBudgetUpToDate', 'buildingPledgeStatus',
+          'isActive', 'authorId', 'createdAt', 'updatedAt'
         ])
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && (!('sex' in data) || data.sex in ['M', 'F'])
         && (!('hub' in data) || (data.hub is string && data.hub.size() >= 2 && data.hub.size() <= 80))
         && data.congregation is string && data.congregation.size() >= 2 && data.congregation.size() <= 120
         && data.role in [
@@ -141,6 +145,15 @@ service cloud.firestore {
           'Training/Youth Mentor'
         ]
         && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 32
+        && (!('rHuru' in data) || (data.rHuru is string && data.rHuru.size() <= 120))
+        && (!('mufundisiNameContact' in data) || (data.mufundisiNameContact is string && data.mufundisiNameContact.size() <= 140))
+        && (!('chairpersonNameContact' in data) || (data.chairpersonNameContact is string && data.chairpersonNameContact.size() <= 140))
+        && (!('verifiedDec2026' in data) || data.verifiedDec2026 is bool)
+        && (!('subscriptionTier' in data) || data.subscriptionTier in ['working_20', 'student_10'])
+        && (!('subscriptionPaid2027' in data) || data.subscriptionPaid2027 is bool)
+        && (!('uniformReady' in data) || data.uniformReady is bool)
+        && (!('utezoBudgetUpToDate' in data) || data.utezoBudgetUpToDate is bool)
+        && (!('buildingPledgeStatus' in data) || data.buildingPledgeStatus in ['Not Started', 'Pledged', 'Partial', 'Paid in Full'])
         && data.isActive is bool
         && isValidId(data.authorId)
         && data.createdAt is timestamp
@@ -283,7 +296,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'fullName', 'hub', 'congregation', 'role', 'phone', 'isActive', 'updatedAt'
+          'fullName', 'sex', 'hub', 'congregation', 'role', 'phone',
+          'rHuru', 'mufundisiNameContact', 'chairpersonNameContact',
+          'verifiedDec2026', 'subscriptionTier', 'subscriptionPaid2027',
+          'uniformReady', 'utezoBudgetUpToDate', 'buildingPledgeStatus',
+          'isActive', 'updatedAt'
         ]);
       allow delete: if isValidId(memberId) && isAdmin();
     }

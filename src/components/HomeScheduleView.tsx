@@ -5,6 +5,7 @@ import {
   Check,
   ExternalLink,
   Facebook,
+  FileText,
   ImagePlus,
   MapPin,
   MessageCircle,
@@ -27,6 +28,14 @@ import {
 import { PWAInstallButton } from './PWAInstallButton';
 import { normalizeAssetUrl } from '../utils/assetUrl';
 
+interface NoticeFlyerPayload {
+  title: string;
+  hub: string;
+  congregation: string;
+  message: string;
+  dateVenue: string;
+}
+
 interface Props {
   lang: Language;
   t: Dictionary;
@@ -36,6 +45,7 @@ interface Props {
   gallery: GalleryPhoto[];
   onUpdateEvent: (id: string, ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
   onCreateFlyerFromEvent: (event: MinistryEvent) => void;
+  onCreateFlyerFromNotice: (notice: NoticeFlyerPayload) => void;
   onUsePhotoInFlyer: (imageUrl: string) => void;
 }
 
@@ -48,6 +58,7 @@ export const HomeScheduleView: React.FC<Props> = ({
   gallery,
   onUpdateEvent,
   onCreateFlyerFromEvent,
+  onCreateFlyerFromNotice,
   onUsePhotoInFlyer,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<EventCategory | 'all'>('all');
@@ -155,6 +166,33 @@ export const HomeScheduleView: React.FC<Props> = ({
       `Follow Official Channel: ${settings.whatsappChannelUrl}`,
     ];
     return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+  };
+
+  const circularWhatsAppUrl = useMemo(() => {
+    const lines = [
+      `*REFORMED CHURCH IN ZIMBABWE (RCZ)*`,
+      `*VARWI VOKUNYENGETERA INTERNATIONAL*`,
+      `*${t.circularHeading}*`,
+      ``,
+      `1. *Subscriptions (Due 30 Jan 2027):* $20 Working Class / $10 Student. Camp Fee sponsorship for the 26–29 March 2027 Int. Conference is tied strictly to the verified 31 Dec 2026 register.`,
+      `2. *Uniform Standards:* Ladies: official chitenge material paid & collected. Gents: black shirt, black trousers & beige blazer via Mr. Mataruse.`,
+      `3. *Feb Seminar & Elections (19–22 Feb 2027):* Masvingo Church Venue (Masvingo Hub), maximizing 22 Feb public holiday. Sunday Service Ministration & Post-Service Review (21 Feb), Executive Elections & Food Budget (own transport).`,
+      `4. *Code of Conduct & Standing:* Utezo & Congregation Budget up to date, National Conference Center Building Pledge participation, and punctual Hub rehearsals.`,
+      ``,
+      `Follow Official Channel: ${settings.whatsappChannelUrl}`,
+    ];
+    return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+  }, [t.circularHeading, settings.whatsappChannelUrl]);
+
+  const handleNoticeFlyer = () => {
+    onCreateFlyerFromNotice({
+      title: '2027 Official Circular & Guidelines',
+      hub: 'All Regional Hubs',
+      congregation: 'Issued by Team Leader Mr. Kombe',
+      message:
+        'Subscriptions: $20 Working / $10 Student (Due 30 Jan 2027)\n31 Dec 2026 Register Cutoff for Mar 26–29 Conference Sponsorship\nUniforms: Ladies Chitenge · Gents Black & Beige Blazer (Mr. Mataruse)\nFeb 19–22 Seminar (Masvingo): Executive Elections & Code of Conduct',
+      dateVenue: 'Register Cutoff: 31 Dec 2026 · Subs Due: 30 Jan 2027',
+    });
   };
 
   const categories: Array<{ id: EventCategory | 'all'; label: string }> = [
@@ -500,6 +538,66 @@ export const HomeScheduleView: React.FC<Props> = ({
           </div>
         </section>
       ) : null}
+
+      {/* 2027 Official Circular & Guidelines Noticeboard (Team Leader Mr. Kombe) */}
+      <section className="rounded-3xl border border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-5 sm:p-7 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#EFECE6] dark:border-slate-800 pb-4">
+          <div>
+            <p className="text-xs font-semibold text-[#8C6A10] dark:text-[#E5B942] flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.circularEyebrow}</span>
+            </p>
+            <h2 className="mt-1 text-xl sm:text-2xl font-bold text-[#102542] dark:text-slate-100 [text-wrap:balance]">
+              {t.circularHeading}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
+              {t.circularSubheading}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleNoticeFlyer}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#D4A72C] text-[#102542] text-xs sm:text-sm font-bold hover:bg-[#e0b43b] transition-colors whitespace-nowrap"
+            >
+              <ImagePlus className="w-4 h-4 shrink-0" />
+              <span>{t.circularCreateFlyerBtn}</span>
+            </button>
+
+            <a
+              href={circularWhatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-[#102542] dark:text-slate-100 text-xs sm:text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            >
+              <Share2 className="w-4 h-4 text-[#D4A72C] shrink-0" />
+              <span>{t.circularShareWhatsAppBtn}</span>
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[
+            { title: t.circularSubTitle, body: t.circularSubBody },
+            { title: t.circularUniformTitle, body: t.circularUniformBody },
+            { title: t.circularElectionsTitle, body: t.circularElectionsBody },
+            { title: t.circularConductTitle, body: t.circularConductBody },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="rounded-2xl bg-[#FAF8F5] dark:bg-[#091322] border border-[#EFECE6] dark:border-slate-800 p-4 sm:p-5 space-y-1.5"
+            >
+              <h3 className="text-sm sm:text-base font-bold text-[#102542] dark:text-[#E5B942]">
+                {item.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                {item.body}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Ministry Gallery & Fellowship Moments Strip */}
       <section className="space-y-4">

@@ -51,6 +51,20 @@ export interface Dictionary {
   adminAddHubPlaceholder: string;
   adminAddHubBtn: string;
   adminCoreHubBadge: string;
+  // 2027 Official Circular Noticeboard
+  circularEyebrow: string;
+  circularHeading: string;
+  circularSubheading: string;
+  circularCreateFlyerBtn: string;
+  circularShareWhatsAppBtn: string;
+  circularSubTitle: string;
+  circularSubBody: string;
+  circularUniformTitle: string;
+  circularUniformBody: string;
+  circularElectionsTitle: string;
+  circularElectionsBody: string;
+  circularConductTitle: string;
+  circularConductBody: string;
   // Songbook
   songbookHeading: string;
   songbookSubheading: string;
@@ -133,10 +147,33 @@ export interface Dictionary {
   editMemberTitle: string;
   fullNameLabel: string;
   fullNamePlaceholder: string;
+  sexLabel: string;
+  sexMale: string;
+  sexFemale: string;
   roleLabel: string;
   phoneLabel: string;
   phonePlaceholder: string;
   addMemberBtn: string;
+  addUpdateRegisterBtn: string;
+  copyMyRegisterBtn: string;
+  copyCardRegisterBtn: string;
+  registerCopiedToast: string;
+  rHuruLabel: string;
+  rHuruPlaceholder: string;
+  mufundisiLabel: string;
+  mufundisiPlaceholder: string;
+  chairpersonLabel: string;
+  chairpersonPlaceholder: string;
+  standingSectionLabel: string;
+  verifiedDec2026Label: string;
+  subscriptionTierLabel: string;
+  tierWorkingLabel: string;
+  tierStudentLabel: string;
+  subscriptionPaidLabel: string;
+  uniformReadyLabel: string;
+  utezoBudgetLabel: string;
+  buildingPledgeLabel: string;
+  verifiedOnlyFilter: string;
   bulkAddToggle: string;
   bulkAddTitle: string;
   bulkAddHelp: string;
@@ -254,6 +291,24 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     adminAddHubPlaceholder: 'e.g. Bulawayo Hub or Diaspora Hub',
     adminAddHubBtn: 'Add Hub',
     adminCoreHubBadge: 'Core Hub',
+    circularEyebrow: '2027 Ministry Roadmap & Continuous Register · Team Leader Mr. Kombe',
+    circularHeading: '2027 Official Circular & Guidelines (Team Leader Mr. Kombe)',
+    circularSubheading:
+      'Key governance benchmarks, $20 / $10 subscriptions, official uniform requirements, and February Seminar elections.',
+    circularCreateFlyerBtn: 'Create Flyer from Notice',
+    circularShareWhatsAppBtn: 'Share Circular to WhatsApp',
+    circularSubTitle: '01. Subscriptions ($20 / $10) & Sponsorship Cutoff',
+    circularSubBody:
+      '$20 Working Class or $10 Student benchmark — strictly due 30 January 2027. Camp Fee sponsorship for the 26–29 March International Conference requires verification on the official register by 31 December 2026.',
+    circularUniformTitle: '02. Official Uniform Standards',
+    circularUniformBody:
+      'Ladies: official black, gold & teal chitenge material paid & collected. Gents: black shirt, black trousers & beige blazer coordinated via Mr. Mataruse.',
+    circularElectionsTitle: '03. Feb 19–22 Seminar & Executive Elections',
+    circularElectionsBody:
+      'Hosted at Masvingo Church Venue (Masvingo Hub) maximizing the 22 Feb public holiday. Sunday Ministration & Post-Service Review on 21 Feb, Executive Elections, and Food Budget (own transport).',
+    circularConductTitle: '04. Standing, Pledges & Code of Conduct',
+    circularConductBody:
+      'Keep Utezo & Congregation Budget up to date, honour the National Conference Center Building Pledge, attend Hub rehearsals punctually, and uphold reverent sanctuary conduct.',
     songbookHeading: 'Worship Vault & Songbook',
     songbookSubheading: 'Ndzimbo neMashoko — lyrics, musical keys, and tempo notes for vocalists and band.',
     searchSongsPlaceholder: 'Search song title, ChiShona phrase, or key...',
@@ -333,14 +388,39 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     editMemberTitle: 'Edit Member',
     fullNameLabel: 'Full Name',
     fullNamePlaceholder: 'e.g. Tendai Moyo',
+    sexLabel: 'Sex (M/F)',
+    sexMale: 'M (Male)',
+    sexFemale: 'F (Female)',
     roleLabel: 'Department / Role',
     phoneLabel: 'Phone / WhatsApp Number',
     phonePlaceholder: 'e.g. +263 77 123 4567',
     addMemberBtn: 'Add Member',
-    bulkAddToggle: 'Bulk Paste / Add',
-    bulkAddTitle: 'Bulk Paste Roster Members',
-    bulkAddHelp: 'Paste one member per line: Full Name, Congregation, Role, Phone (comma or pipe separated).',
-    bulkAddPlaceholder: 'Tatenda Moyo, Jichidza, Vocalist, +263771234567\nKudzai Shumba, Harare, Media Coordinator, +263712345678',
+    addUpdateRegisterBtn: '+ Add / Update Member Register',
+    copyMyRegisterBtn: 'Copy My Register Details for Hub Leader (WhatsApp)',
+    copyCardRegisterBtn: 'Copy Register (WA)',
+    registerCopiedToast: 'Register details copied for Hub Leader (WhatsApp)',
+    rHuruLabel: 'R/Huru (Presbytery / Circuit)',
+    rHuruPlaceholder: 'e.g. Harare Presbytery or Masvingo South Circuit',
+    mufundisiLabel: 'Mufundisi (Minister) Name & Contact',
+    mufundisiPlaceholder: 'e.g. Rev. M. Chikwanda · +263 77 100 1101',
+    chairpersonLabel: 'Chairperson Name & Contact',
+    chairpersonPlaceholder: 'e.g. Elder T. Moyo · +263 77 200 1101',
+    standingSectionLabel: '31 Dec 2026 Continuous Verification & Standing',
+    verifiedDec2026Label: 'Verified by 31 Dec 2026',
+    subscriptionTierLabel: '2027 Subscription Benchmark (Due 30 Jan 2027)',
+    tierWorkingLabel: '$20 Working Class',
+    tierStudentLabel: '$10 Student',
+    subscriptionPaidLabel: '2027 Subscription Paid ($20 / $10 · Due 30 Jan)',
+    uniformReadyLabel: 'Uniform Ready (Ladies Chitenge / Gents via Mr. Mataruse)',
+    utezoBudgetLabel: 'Utezo & Congregation Budget Up to Date',
+    buildingPledgeLabel: 'National Conference Center Building Pledge Status',
+    verifiedOnlyFilter: '31 Dec Verified Only',
+    bulkAddToggle: 'Bulk Paste Members',
+    bulkAddTitle: 'Bulk Paste Members',
+    bulkAddHelp:
+      'Paste one member per line: Full Name, Sex (M/F), Phone, Hub, Congregation, Role (comma or pipe separated).',
+    bulkAddPlaceholder:
+      'Tatenda Moyo, M, +263771234567, Masvingo Hub, Jichidza, Vocalist\nChipo Shumba, F, +263712345678, Harare Hub, Harare, Media Coordinator',
     bulkImportBtn: 'Import Members',
     noMembersFound: 'No team members matched your filters.',
     prayerHeading: 'Prayer Wall & Media Desk',
@@ -450,6 +530,24 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     adminAddHubPlaceholder: 'semuenzaniso: Bulawayo Hub kana Diaspora Hub',
     adminAddHubBtn: 'Wedzera Hub',
     adminCoreHubBadge: 'Hub Huru',
+    circularEyebrow: 'Urongwa hweGore ra2027 · Mutungamiriri Mr. Kombe',
+    circularHeading: '2027 Official Circular & Guidelines (Team Leader Mr. Kombe)',
+    circularSubheading:
+      'Mirairo mikuru ya2027, mari dzeSubscription ($20 / $10), uniform yechikwata, nesarudzo paSeminar yaKukadzi.',
+    circularCreateFlyerBtn: 'Create Flyer from Notice',
+    circularShareWhatsAppBtn: 'Tumira Circular paWhatsApp',
+    circularSubTitle: '01. Subscriptions ($20 / $10) ne31 Dec Cutoff',
+    circularSubBody:
+      '$20 Working Class kana $10 Student — zuva rekupedzisira i30 Ndira 2027. Rubatsiro rweCamp Fee kuConference ya26–29 Kurume runoda kunyoreswa paRegister musi wa31 Zvita 2026 usati wapfuura.',
+    circularUniformTitle: '02. Mirairo yeUniform',
+    circularUniformBody:
+      'Madzimai: chitenge cheblack, gold neteal chakabhadharwa nekutorwa. Varume: hembe nhema, bhurukwa dema neblazer yebeige kuburikidza naMr. Mataruse.',
+    circularElectionsTitle: '03. Feb 19–22 Seminar neExecutive Elections',
+    circularElectionsBody:
+      'KuMasvingo Church Venue (Masvingo Hub) tichishandisa zororo ra22 Kukadzi. Kushumira kweSvondo neReview (21 Kukadzi), Executive Elections, neFood Budget (nhengo dzinozvitsvagira transport).',
+    circularConductTitle: '04. Utezo, Building Pledge neTsika',
+    circularConductBody:
+      'Utezo neCongregation Budget ngazvive zvakakwana, National Conference Center Building Pledge, kubata nguva dzemaRehearsal, uye tsika dzakanaka muKereke.',
     songbookHeading: 'Dura reNdzimbo neMashoko',
     songbookSubheading: 'Ndzimbo neMashoko — mashoko akazara, makiyi emimhanzi, nemanomano evaimbi.',
     searchSongsPlaceholder: 'Tsvaga zita rerwiyo, shoko, kana kiyi...',
@@ -529,14 +627,39 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     editMemberTitle: 'Gadzirisa Nhengo',
     fullNameLabel: 'Zita Rakazara',
     fullNamePlaceholder: 'semuenzaniso: Tendai Moyo',
+    sexLabel: 'Munhurume / Munhukadzi (M/F)',
+    sexMale: 'M (Murume)',
+    sexFemale: 'F (Mukadzi)',
     roleLabel: 'Basa / Chikamu',
     phoneLabel: 'Nhamba yeFoni / WhatsApp',
     phonePlaceholder: 'semuenzaniso: +263 77 123 4567',
     addMemberBtn: 'Wedzera Nhengo',
-    bulkAddToggle: 'Wedzera Vakawanda',
+    addUpdateRegisterBtn: '+ Add / Update Member Register',
+    copyMyRegisterBtn: 'Copy My Register Details for Hub Leader (WhatsApp)',
+    copyCardRegisterBtn: 'Kopa Register (WA)',
+    registerCopiedToast: 'Zvinyorwa zveRegister zvakopwa kuWhatsApp',
+    rHuruLabel: 'R/Huru (Presbytery / Circuit)',
+    rHuruPlaceholder: 'semuenzaniso: Harare Presbytery kana Masvingo South',
+    mufundisiLabel: 'Mufundisi (Minister) Zita neNhamba',
+    mufundisiPlaceholder: 'semuenzaniso: Rev. M. Chikwanda · +263 77 100 1101',
+    chairpersonLabel: 'Chairperson Zita neNhamba',
+    chairpersonPlaceholder: 'semuenzaniso: Elder T. Moyo · +263 77 200 1101',
+    standingSectionLabel: '31 Dec 2026 Verification & Standing',
+    verifiedDec2026Label: 'Verified by 31 Dec 2026',
+    subscriptionTierLabel: '2027 Subscription Benchmark (Due 30 Jan 2027)',
+    tierWorkingLabel: '$20 Working Class',
+    tierStudentLabel: '$10 Student',
+    subscriptionPaidLabel: '2027 Subscription Paid ($20 / $10 · Due 30 Jan)',
+    uniformReadyLabel: 'Uniform Ready (Madzimai Chitenge / Varume via Mr. Mataruse)',
+    utezoBudgetLabel: 'Utezo & Congregation Budget Up to Date',
+    buildingPledgeLabel: 'National Conference Center Building Pledge Status',
+    verifiedOnlyFilter: '31 Dec Verified Chete',
+    bulkAddToggle: 'Bulk Paste Members',
     bulkAddTitle: 'Nyora Nhengo Dzakawanda Pamwe',
-    bulkAddHelp: 'Nyora nhengo imwe pamutsetse: Zita, Ungano, Basa, Nhamba yeWhatsApp.',
-    bulkAddPlaceholder: 'Tatenda Moyo, Jichidza, Vocalist, +263771234567\nKudzai Shumba, Harare, Media Coordinator, +263712345678',
+    bulkAddHelp:
+      'Nyora nhengo imwe pamutsetse: Zita, M/F, Nhamba yeWhatsApp, Hub, Ungano, Basa.',
+    bulkAddPlaceholder:
+      'Tatenda Moyo, M, +263771234567, Masvingo Hub, Jichidza, Vocalist\nChipo Shumba, F, +263712345678, Harare Hub, Harare, Media Coordinator',
     bulkImportBtn: 'Pinza Nhengo Dzose',
     noMembersFound: 'Hapana nhengo yawanikwa pane zvawatsvaga.',
     prayerHeading: 'Rusvingo rweMinamato neHofisi',

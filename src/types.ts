@@ -101,13 +101,36 @@ export const CONGREGATION_PRESETS = [
   'Diaspora',
 ] as const;
 
+export type MemberSex = 'M' | 'F';
+
+export type SubscriptionTier = 'working_20' | 'student_10';
+
+export const BUILDING_PLEDGE_OPTIONS = [
+  'Not Started',
+  'Pledged',
+  'Partial',
+  'Paid in Full',
+] as const;
+
+export type BuildingPledgeStatus = (typeof BUILDING_PLEDGE_OPTIONS)[number];
+
 export interface MemberProfile {
   id: string;
   fullName: string;
+  sex?: MemberSex;
   hub?: string;
   congregation: string;
+  rHuru?: string;
+  mufundisiNameContact?: string;
+  chairpersonNameContact?: string;
   role: MemberRole;
   phone: string;
+  verifiedDec2026?: boolean;
+  subscriptionTier?: SubscriptionTier;
+  subscriptionPaid2027?: boolean;
+  uniformReady?: boolean;
+  utezoBudgetUpToDate?: boolean;
+  buildingPledgeStatus?: BuildingPledgeStatus;
   isActive: boolean;
   authorId: string;
 }

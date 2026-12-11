@@ -26,14 +26,17 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
+  BUILDING_PLEDGE_OPTIONS,
   inferRegionalHub,
   MEMBER_ROLES,
+  type BuildingPledgeStatus,
   type EventCategory,
   type MemberProfile,
   type MemberRole,
   type MinistryEvent,
   type MinistrySettings,
   type PrayerEntry,
+  type SubscriptionTier,
   type WorshipSong,
 } from './types';
 
@@ -150,6 +153,26 @@ function normalizeRole(raw: unknown): MemberRole {
   return 'Vocalist';
 }
 
+function normalizeSex(raw: unknown): 'M' | 'F' | undefined {
+  if (raw === 'M' || raw === 'F') return raw;
+  return undefined;
+}
+
+function normalizeSubscriptionTier(raw: unknown): SubscriptionTier {
+  if (raw === 'student_10') return 'student_10';
+  return 'working_20';
+}
+
+function normalizeBuildingPledgeStatus(raw: unknown): BuildingPledgeStatus {
+  if (
+    typeof raw === 'string' &&
+    (BUILDING_PLEDGE_OPTIONS as readonly string[]).includes(raw)
+  ) {
+    return raw as BuildingPledgeStatus;
+  }
+  return 'Not Started';
+}
+
 // --- One-time public & admin reads ---
 export async function fetchPublicEvents(): Promise<MinistryEvent[]> {
   try {
@@ -254,10 +277,20 @@ export async function fetchCloudMembers(): Promise<MemberProfile[]> {
       return {
         id: d.id,
         fullName: String(data.fullName || ''),
+        sex: normalizeSex(data.sex),
         hub: data.hub ? String(data.hub) : inferRegionalHub(congregation),
         congregation,
+        rHuru: data.rHuru ? String(data.rHuru) : '',
+        mufundisiNameContact: data.mufundisiNameContact ? String(data.mufundisiNameContact) : '',
+        chairpersonNameContact: data.chairpersonNameContact ? String(data.chairpersonNameContact) : '',
         role: normalizeRole(data.role),
         phone: String(data.phone || ''),
+        verifiedDec2026: Boolean(data.verifiedDec2026),
+        subscriptionTier: normalizeSubscriptionTier(data.subscriptionTier),
+        subscriptionPaid2027: Boolean(data.subscriptionPaid2027),
+        uniformReady: Boolean(data.uniformReady),
+        utezoBudgetUpToDate: Boolean(data.utezoBudgetUpToDate),
+        buildingPledgeStatus: normalizeBuildingPledgeStatus(data.buildingPledgeStatus),
         isActive: Boolean(data.isActive),
         authorId: String(data.authorId || ''),
       };
@@ -412,10 +445,20 @@ export async function createCloudMember(
   const path = `members/${id}`;
   const payload = {
     fullName: clampStr(input.fullName, 120, 'Team Member'),
+    sex: input.sex === 'F' ? ('F' as const) : ('M' as const),
     hub: clampStr(input.hub || inferRegionalHub(input.congregation), 80, 'Harare Hub'),
     congregation: clampStr(input.congregation, 120, 'Harare'),
+    rHuru: clampStr(input.rHuru || '', 120, ''),
+    mufundisiNameContact: clampStr(input.mufundisiNameContact || '', 140, ''),
+    chairpersonNameContact: clampStr(input.chairpersonNameContact || '', 140, ''),
     role: normalizeRole(input.role),
     phone: clampStr(input.phone, 32, '+2630000000'),
+    verifiedDec2026: Boolean(input.verifiedDec2026),
+    subscriptionTier: normalizeSubscriptionTier(input.subscriptionTier),
+    subscriptionPaid2027: Boolean(input.subscriptionPaid2027),
+    uniformReady: Boolean(input.uniformReady),
+    utezoBudgetUpToDate: Boolean(input.utezoBudgetUpToDate),
+    buildingPledgeStatus: normalizeBuildingPledgeStatus(input.buildingPledgeStatus),
     isActive: Boolean(input.isActive),
     authorId: uid,
     createdAt: serverTimestamp(),
@@ -425,8 +468,18 @@ export async function createCloudMember(
     await setDoc(doc(db, 'members', id), payload);
     return {
       ...input,
+      sex: payload.sex,
       hub: payload.hub,
+      rHuru: payload.rHuru,
+      mufundisiNameContact: payload.mufundisiNameContact,
+      chairpersonNameContact: payload.chairpersonNameContact,
       role: payload.role,
+      verifiedDec2026: payload.verifiedDec2026,
+      subscriptionTier: payload.subscriptionTier,
+      subscriptionPaid2027: payload.subscriptionPaid2027,
+      uniformReady: payload.uniformReady,
+      utezoBudgetUpToDate: payload.utezoBudgetUpToDate,
+      buildingPledgeStatus: payload.buildingPledgeStatus,
       id,
       authorId: uid,
     };
@@ -443,10 +496,20 @@ export async function updateCloudMember(
   try {
     await updateDoc(doc(db, 'members', memberId), {
       fullName: clampStr(input.fullName, 120, 'Team Member'),
+      sex: input.sex === 'F' ? ('F' as const) : ('M' as const),
       hub: clampStr(input.hub || inferRegionalHub(input.congregation), 80, 'Harare Hub'),
       congregation: clampStr(input.congregation, 120, 'Harare'),
+      rHuru: clampStr(input.rHuru || '', 120, ''),
+      mufundisiNameContact: clampStr(input.mufundisiNameContact || '', 140, ''),
+      chairpersonNameContact: clampStr(input.chairpersonNameContact || '', 140, ''),
       role: normalizeRole(input.role),
       phone: clampStr(input.phone, 32, '+2630000000'),
+      verifiedDec2026: Boolean(input.verifiedDec2026),
+      subscriptionTier: normalizeSubscriptionTier(input.subscriptionTier),
+      subscriptionPaid2027: Boolean(input.subscriptionPaid2027),
+      uniformReady: Boolean(input.uniformReady),
+      utezoBudgetUpToDate: Boolean(input.utezoBudgetUpToDate),
+      buildingPledgeStatus: normalizeBuildingPledgeStatus(input.buildingPledgeStatus),
       isActive: Boolean(input.isActive),
       updatedAt: serverTimestamp(),
     });
