@@ -1,0 +1,6 @@
+{
+  "name": "Varwi Vokunyengetera Media Hub",
+  "description": "Bilingual ChiShona & English Praise and Worship Media Hub for Varwi Vokunyengetera International — Ministry schedules, songbook lyrics, WhatsApp flyer studio, and global prayer wall.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

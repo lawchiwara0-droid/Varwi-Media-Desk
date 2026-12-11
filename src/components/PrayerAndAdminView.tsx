@@ -1,0 +1,872 @@
+import React, { useState } from 'react';
+import type { User } from 'firebase/auth';
+import {
+  Check,
+  HeartHandshake,
+  KeyRound,
+  Lock,
+  LogOut,
+  Plus,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
+import type { Dictionary } from '../i18n';
+import type {
+  EventCategory,
+  Language,
+  MinistryEvent,
+  MinistrySettings,
+  PrayerEntry,
+  PrayerEntryType,
+  SongLanguage,
+  WorshipSong,
+} from '../types';
+
+interface Props {
+  lang: Language;
+  t: Dictionary;
+  user: User | null;
+  onSignIn: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  prayers: PrayerEntry[];
+  onAddPrayer: (entry: Pick<PrayerEntry, 'type' | 'authorName' | 'location' | 'message'>) => Promise<void>;
+  onAmenPrayer: (id: string) => Promise<void>;
+  onTogglePrayerVisibility: (id: string, nextStatus: 'public' | 'hidden') => Promise<void>;
+  events: MinistryEvent[];
+  onAddEvent: (ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
+  onDeleteEvent: (id: string) => Promise<void>;
+  songs: WorshipSong[];
+  onAddSong: (song: Omit<WorshipSong, 'id' | 'authorId'>) => Promise<void>;
+  onDeleteSong: (id: string) => Promise<void>;
+  settings: MinistrySettings;
+  onSaveSettings: (next: MinistrySettings) => Promise<void>;
+  adminPin: string;
+  onUpdateAdminPin: (nextPin: string) => Promise<void>;
+}
+
+export const PrayerAndAdminView: React.FC<Props> = ({
+  t,
+  user,
+  onSignIn,
+  onSignOut,
+  prayers,
+  onAddPrayer,
+  onAmenPrayer,
+  onTogglePrayerVisibility,
+  events,
+  onAddEvent,
+  onDeleteEvent,
+  songs,
+  onAddSong,
+  onDeleteSong,
+  settings,
+  onSaveSettings,
+  adminPin,
+  onUpdateAdminPin,
+}) => {
+  const [subTab, setSubTab] = useState<'wall' | 'admin'>('wall');
+
+  // Prayer submission state
+  const [entryType, setEntryType] = useState<PrayerEntryType>('prayer');
+  const [authorName, setAuthorName] = useState('');
+  const [location, setLocation] = useState('');
+  const [message, setMessage] = useState('');
+  const [submittingPrayer, setSubmittingPrayer] = useState(false);
+  const [prayedIds, setPrayedIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('varwi_v1_prayed_ids');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Admin unlock state
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [feedbackMsg, setFeedbackMsg] = useState('');
+
+  // Admin: Add Event state
+  const [evtTitle, setEvtTitle] = useState('');
+  const [evtTitleShona, setEvtTitleShona] = useState('');
+  const [evtCategory, setEvtCategory] = useState<EventCategory>('pungwe');
+  const [evtDate, setEvtDate] = useState('2026-12-25');
+  const [evtTime, setEvtTime] = useState('21:00 - 05:00 CAT');
+  const [evtVenue, setEvtVenue] = useState('Harare Central Sanctuary & Livestream');
+  const [evtDesc, setEvtDesc] = useState('');
+  const [evtDescShona, setEvtDescShona] = useState('');
+
+  // Admin: Add Song state
+  const [songTitle, setSongTitle] = useState('');
+  const [songTitleShona, setSongTitleShona] = useState('');
+  const [songLang, setSongLang] = useState<SongLanguage>('bilingual');
+  const [songKey, setSongKey] = useState('G Major');
+  const [songTempo, setSongTempo] = useState('76 BPM · Worship');
+  const [songNotes, setSongNotes] = useState('');
+  const [songLyrics, setSongLyrics] = useState('');
+  const [songMediaUrl, setSongMediaUrl] = useState('');
+
+  // Admin: Social Links & PIN state
+  const [whatsappUrl, setWhatsappUrl] = useState(settings.whatsappChannelUrl);
+  const [youtubeUrl, setYoutubeUrl] = useState(settings.youtubeUrl);
+  const [facebookUrl, setFacebookUrl] = useState(settings.facebookUrl);
+  const [newPin, setNewPin] = useState('');
+
+  const flashFeedback = (msg: string) => {
+    setFeedbackMsg(msg);
+    window.setTimeout(() => setFeedbackMsg(''), 3000);
+  };
+
+  const handlePrayerSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (message.trim().length < 5) return;
+    setSubmittingPrayer(true);
+    try {
+      await onAddPrayer({
+        type: entryType,
+        authorName: authorName.trim() || 'Anonymous',
+        location: location.trim() || 'Zimbabwe',
+        message: message.trim(),
+      });
+      setMessage('');
+      flashFeedback(t.savedToast);
+    } finally {
+      setSubmittingPrayer(false);
+    }
+  };
+
+  const handleAmen = async (id: string) => {
+    if (prayedIds[id]) return;
+    const next = { ...prayedIds, [id]: true };
+    setPrayedIds(next);
+    try {
+      localStorage.setItem('varwi_v1_prayed_ids', JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+    await onAmenPrayer(id);
+  };
+
+  const handleUnlock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput.trim() === adminPin) {
+      setIsUnlocked(true);
+      setPinError('');
+      setPinInput('');
+      setWhatsappUrl(settings.whatsappChannelUrl);
+      setYoutubeUrl(settings.youtubeUrl);
+      setFacebookUrl(settings.facebookUrl);
+    } else {
+      setPinError(t.invalidPinError);
+    }
+  };
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evtTitle.trim() || !evtDesc.trim()) return;
+    await onAddEvent({
+      title: evtTitle.trim(),
+      titleShona: evtTitleShona.trim() || evtTitle.trim(),
+      category: evtCategory,
+      dateIso: evtDate,
+      timeLabel: evtTime.trim() || '18:00 CAT',
+      venue: evtVenue.trim() || 'Sanctuary & Online',
+      description: evtDesc.trim(),
+      descriptionShona: evtDescShona.trim() || evtDesc.trim(),
+      isPublished: true,
+    });
+    setEvtTitle('');
+    setEvtTitleShona('');
+    setEvtDesc('');
+    setEvtDescShona('');
+    flashFeedback(t.savedToast);
+  };
+
+  const handleCreateSong = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!songTitle.trim() || songLyrics.trim().length < 10) return;
+    await onAddSong({
+      title: songTitle.trim(),
+      titleShona: songTitleShona.trim() || songTitle.trim(),
+      language: songLang,
+      musicalKey: songKey.trim() || 'G Major',
+      tempo: songTempo.trim() || '74 BPM',
+      instrumentationNotes: songNotes.trim(),
+      lyrics: songLyrics.trim(),
+      mediaUrl: songMediaUrl.trim(),
+      isPublished: true,
+    });
+    setSongTitle('');
+    setSongTitleShona('');
+    setSongNotes('');
+    setSongLyrics('');
+    setSongMediaUrl('');
+    flashFeedback(t.savedToast);
+  };
+
+  const handleSaveLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onSaveSettings({
+      whatsappChannelUrl: whatsappUrl.trim(),
+      youtubeUrl: youtubeUrl.trim(),
+      facebookUrl: facebookUrl.trim(),
+    });
+    flashFeedback(t.savedToast);
+  };
+
+  const handlePinUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = newPin.replace(/[^0-9]/g, '');
+    if (cleaned.length < 4 || cleaned.length > 12) return;
+    await onUpdateAdminPin(cleaned);
+    setNewPin('');
+    flashFeedback(t.savedToast);
+  };
+
+  const publicPrayers = prayers.filter((p) => p.status === 'public');
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#102542] dark:text-slate-100">
+            {t.prayerHeading}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            {t.prayerSubheading}
+          </p>
+        </div>
+
+        {/* Sub-view Switcher */}
+        <div className="inline-flex p-1 rounded-xl bg-white dark:bg-[#102038] border border-[#E6E1D8] dark:border-slate-800 self-start">
+          <button
+            type="button"
+            onClick={() => setSubTab('wall')}
+            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              subTab === 'wall'
+                ? 'bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542]'
+                : 'text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {t.tabPrayerWall}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('admin')}
+            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              subTab === 'admin'
+                ? 'bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542]'
+                : 'text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {t.tabMediaAdmin}
+          </button>
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {feedbackMsg ? (
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{feedbackMsg}</span>
+        </div>
+      ) : null}
+
+      {/* Cloud Account Bar */}
+      <div className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="text-xs text-slate-600 dark:text-slate-300">
+          {user ? (
+            <span>
+              <strong className="text-[#102542] dark:text-slate-100">{t.signedInAs}</strong>{' '}
+              {user.displayName || user.email}
+            </span>
+          ) : (
+            <span>{t.cloudSyncHint}</span>
+          )}
+        </div>
+        {user ? (
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{t.signOut}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void onSignIn()}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-semibold hover:opacity-90 whitespace-nowrap shrink-0"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>{t.connectGoogleSync}</span>
+          </button>
+        )}
+      </div>
+
+      {subTab === 'wall' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Submit Prayer / Testimony Form */}
+          <form
+            onSubmit={(e) => void handlePrayerSubmit(e)}
+            className="lg:col-span-5 rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-4"
+          >
+            <h3 className="text-lg font-bold text-[#102542] dark:text-slate-100">
+              {t.submitPrayerTitle}
+            </h3>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setEntryType('prayer')}
+                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                  entryType === 'prayer'
+                    ? 'bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542]'
+                    : 'border border-[#E6E1D8] dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {t.typePrayer}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEntryType('testimony')}
+                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                  entryType === 'testimony'
+                    ? 'bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542]'
+                    : 'border border-[#E6E1D8] dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {t.typeTestimony}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {t.nameLabel}
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  placeholder={t.namePlaceholder}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {t.locationLabel}
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder={t.locationPlaceholder}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {t.messageLabel}
+              </label>
+              <textarea
+                required
+                minLength={5}
+                maxLength={1200}
+                rows={4}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder={t.messagePlaceholder}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submittingPrayer || message.trim().length < 5}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold hover:bg-[#e0b43b] transition-colors disabled:opacity-60"
+            >
+              <Send className="w-4 h-4" />
+              <span>{t.submitEntryBtn}</span>
+            </button>
+          </form>
+
+          {/* Prayer Wall Feed */}
+          <div className="lg:col-span-7 space-y-4">
+            {publicPrayers.map((entry) => {
+              const alreadyPrayed = Boolean(prayedIds[entry.id]);
+              return (
+                <article
+                  key={entry.id}
+                  className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#8C6A10] dark:text-[#E5B942]">
+                    <span>
+                      {entry.type === 'testimony' ? t.typeTestimony : t.typePrayer}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#102542] dark:text-slate-200 font-semibold">
+                      {entry.authorName}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {entry.location}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {entry.createdAtLabel}
+                    </span>
+                  </div>
+
+                  <p className="text-sm sm:text-base text-[#102542] dark:text-slate-100 leading-relaxed">
+                    {entry.message}
+                  </p>
+
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleAmen(entry.id)}
+                      disabled={alreadyPrayed}
+                      className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                        alreadyPrayed
+                          ? 'bg-[#102542]/10 text-[#102542] dark:bg-[#D4A72C]/20 dark:text-[#E5B942]'
+                          : 'border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <HeartHandshake className="w-4 h-4" />
+                      <span>{alreadyPrayed ? t.prayedBtn : t.prayAmenBtn}</span>
+                      <span className="font-mono-tabular">({entry.amenCount})</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      ) : !isUnlocked ? (
+        /* Media Admin PIN Gate */
+        <form
+          onSubmit={handleUnlock}
+          className="max-w-md rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-6 space-y-4"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#102542] text-[#D4A72C] flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-[#102542] dark:text-slate-100">
+                {t.adminDeskTitle}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.adminDeskSubtitle}
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-pin-input"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+            >
+              {t.enterPinLabel}
+            </label>
+            <input
+              id="admin-pin-input"
+              type="password"
+              inputMode="numeric"
+              maxLength={12}
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="••••"
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm font-mono-tabular text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+            />
+          </div>
+
+          {pinError ? (
+            <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+              {pinError}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-sm font-semibold"
+          >
+            <Unlock className="w-4 h-4" />
+            <span>{t.unlockDeskBtn}</span>
+          </button>
+        </form>
+      ) : (
+        /* Unlocked Media Admin Desk */
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-4 sm:p-5">
+            <div>
+              <h3 className="text-lg font-bold text-[#102542] dark:text-slate-100">
+                {t.adminDeskTitle}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {user ? t.cloudSyncActive : t.cloudSyncHint}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsUnlocked(false)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>{t.lockDeskBtn}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Add Schedule Event */}
+            <form
+              onSubmit={(e) => void handleCreateEvent(e)}
+              className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"
+            >
+              <h4 className="text-base font-bold text-[#102542] dark:text-slate-100 flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#D4A72C]" />
+                <span>{t.adminAddEvent}</span>
+              </h4>
+              <input
+                type="text"
+                required
+                maxLength={140}
+                value={evtTitle}
+                onChange={(e) => setEvtTitle(e.target.value)}
+                placeholder="Event title (English)"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <input
+                type="text"
+                maxLength={140}
+                value={evtTitleShona}
+                onChange={(e) => setEvtTitleShona(e.target.value)}
+                placeholder="Musoro wechirongwa (ChiShona)"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <select
+                  value={evtCategory}
+                  onChange={(e) => setEvtCategory(e.target.value as EventCategory)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                >
+                  <option value="pungwe">Pungwe</option>
+                  <option value="prayer_rally">Prayer Rally</option>
+                  <option value="sunday_ministration">Sunday Ministration</option>
+                  <option value="crusade">Crusade</option>
+                </select>
+                <input
+                  type="date"
+                  required
+                  value={evtDate}
+                  onChange={(e) => setEvtDate(e.target.value)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm font-mono-tabular text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  maxLength={64}
+                  value={evtTime}
+                  onChange={(e) => setEvtTime(e.target.value)}
+                  placeholder="21:00 - 05:00 CAT"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={evtVenue}
+                  onChange={(e) => setEvtVenue(e.target.value)}
+                  placeholder="Venue or Online link"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <textarea
+                rows={2}
+                required
+                maxLength={800}
+                value={evtDesc}
+                onChange={(e) => setEvtDesc(e.target.value)}
+                placeholder="Event description (English)"
+                className="w-full px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <textarea
+                rows={2}
+                maxLength={800}
+                value={evtDescShona}
+                onChange={(e) => setEvtDescShona(e.target.value)}
+                placeholder="Tsananguro yeChirongwa (ChiShona)"
+                className="w-full px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <button
+                type="submit"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold"
+              >
+                {t.adminAddEvent}
+              </button>
+
+              {/* Current Events List */}
+              <div className="pt-3 border-t border-[#EFECE6] dark:border-slate-800 space-y-2 max-h-56 overflow-y-auto">
+                {events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex items-center justify-between gap-2 text-xs py-1.5"
+                  >
+                    <div className="min-w-0 truncate">
+                      <span className="font-semibold text-[#102542] dark:text-slate-100">
+                        {ev.title}
+                      </span>{' '}
+                      <span className="text-slate-500 font-mono-tabular">({ev.dateIso})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteEvent(ev.id)}
+                      className="min-h-[36px] px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </form>
+
+            {/* Add Worship Song */}
+            <form
+              onSubmit={(e) => void handleCreateSong(e)}
+              className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"
+            >
+              <h4 className="text-base font-bold text-[#102542] dark:text-slate-100 flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#D4A72C]" />
+                <span>{t.adminAddSong}</span>
+              </h4>
+              <input
+                type="text"
+                required
+                maxLength={140}
+                value={songTitle}
+                onChange={(e) => setSongTitle(e.target.value)}
+                placeholder="Song title"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <input
+                type="text"
+                maxLength={140}
+                value={songTitleShona}
+                onChange={(e) => setSongTitleShona(e.target.value)}
+                placeholder="ChiShona subtitle (optional)"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={songLang}
+                  onChange={(e) => setSongLang(e.target.value as SongLanguage)}
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs text-[#102542] dark:text-slate-100"
+                >
+                  <option value="bilingual">Bilingual</option>
+                  <option value="shona">ChiShona</option>
+                  <option value="english">English</option>
+                </select>
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={songKey}
+                  onChange={(e) => setSongKey(e.target.value)}
+                  placeholder="Key (G Maj)"
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs text-[#102542] dark:text-slate-100"
+                />
+                <input
+                  type="text"
+                  maxLength={48}
+                  value={songTempo}
+                  onChange={(e) => setSongTempo(e.target.value)}
+                  placeholder="76 BPM"
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <input
+                type="text"
+                maxLength={400}
+                value={songNotes}
+                onChange={(e) => setSongNotes(e.target.value)}
+                placeholder="Vocal & instrumentalist notes"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <input
+                type="url"
+                maxLength={300}
+                value={songMediaUrl}
+                onChange={(e) => setSongMediaUrl(e.target.value)}
+                placeholder="YouTube or audio preview link (https://...)"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <textarea
+                rows={4}
+                required
+                minLength={10}
+                maxLength={6000}
+                value={songLyrics}
+                onChange={(e) => setSongLyrics(e.target.value)}
+                placeholder="Paste full verse and chorus lyrics..."
+                className="w-full px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <button
+                type="submit"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold"
+              >
+                {t.adminAddSong}
+              </button>
+
+              <div className="pt-3 border-t border-[#EFECE6] dark:border-slate-800 space-y-2 max-h-56 overflow-y-auto">
+                {songs.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-2 text-xs py-1.5"
+                  >
+                    <div className="min-w-0 truncate">
+                      <span className="font-semibold text-[#102542] dark:text-slate-100">
+                        {s.title}
+                      </span>{' '}
+                      <span className="text-slate-500 font-mono-tabular">({s.musicalKey})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteSong(s.id)}
+                      className="min-h-[36px] px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </form>
+
+            {/* Official Social Links */}
+            <form
+              onSubmit={(e) => void handleSaveLinks(e)}
+              className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"
+            >
+              <h4 className="text-base font-bold text-[#102542] dark:text-slate-100">
+                {t.adminSocialLinks}
+              </h4>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  WhatsApp Channel URL
+                </label>
+                <input
+                  type="url"
+                  maxLength={300}
+                  value={whatsappUrl}
+                  onChange={(e) => setWhatsappUrl(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  YouTube Channel URL
+                </label>
+                <input
+                  type="url"
+                  maxLength={300}
+                  value={youtubeUrl}
+                  onChange={(e) => setYoutubeUrl(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Facebook Page URL
+                </label>
+                <input
+                  type="url"
+                  maxLength={300}
+                  value={facebookUrl}
+                  onChange={(e) => setFacebookUrl(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-sm font-semibold"
+              >
+                {t.saveChanges}
+              </button>
+            </form>
+
+            {/* Admin PIN Security & Prayer Moderation */}
+            <div className="space-y-6">
+              <form
+                onSubmit={(e) => void handlePinUpdate(e)}
+                className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"
+              >
+                <h4 className="text-base font-bold text-[#102542] dark:text-slate-100 flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#D4A72C]" />
+                  <span>{t.adminPinSecurity}</span>
+                </h4>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  minLength={4}
+                  maxLength={12}
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value)}
+                  placeholder={t.newPinLabel}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm font-mono-tabular text-[#102542] dark:text-slate-100"
+                />
+                <button
+                  type="submit"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-sm font-semibold text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  {t.updatePinBtn}
+                </button>
+              </form>
+
+              <div className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3">
+                <h4 className="text-base font-bold text-[#102542] dark:text-slate-100">
+                  {t.tabPrayerWall} Moderation
+                </h4>
+                <div className="space-y-2.5 max-h-56 overflow-y-auto">
+                  {prayers.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-[#EFECE6] dark:border-slate-800 last:border-0"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#102542] dark:text-slate-100 truncate">
+                          {p.authorName} · {p.location}
+                        </p>
+                        <p className="text-slate-500 dark:text-slate-400 truncate">
+                          {p.message}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onTogglePrayerVisibility(
+                            p.id,
+                            p.status === 'public' ? 'hidden' : 'public',
+                          )
+                        }
+                        className="min-h-[36px] px-3 rounded-lg border border-[#E6E1D8] dark:border-slate-700 font-semibold shrink-0"
+                      >
+                        {p.status === 'public' ? t.hideBtn : t.publishBtn}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

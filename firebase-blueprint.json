@@ -1,0 +1,375 @@
+{
+  "entities": {
+    "Event": {
+      "title": "MinistryEvent",
+      "description": "Upcoming prayer rally, Pungwe all-night prayer, crusade, or Sunday ministration schedule item.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "English event title."
+        },
+        "titleShona": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "ChiShona event title."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["pungwe", "prayer_rally", "crusade", "sunday_ministration"],
+          "description": "Event category."
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "ISO date YYYY-MM-DD."
+        },
+        "timeLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "description": "Time window label, e.g., 21:00 - 05:00 CAT."
+        },
+        "venue": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Physical venue or online broadcast location."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 800,
+          "description": "English event description."
+        },
+        "descriptionShona": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 800,
+          "description": "ChiShona event description."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the event is visible to the congregation."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who created the event."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last updated timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "titleShona",
+        "category",
+        "dateIso",
+        "timeLabel",
+        "venue",
+        "description",
+        "descriptionShona",
+        "isPublished",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Song": {
+      "title": "WorshipSong",
+      "description": "Original or congregational ChiShona and English praise & worship song with lyrics and musical notes.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Primary song title."
+        },
+        "titleShona": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "ChiShona subtitle or translation."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["shona", "english", "bilingual"],
+          "description": "Song language."
+        },
+        "musicalKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Musical key, e.g., G Major or F# Minor."
+        },
+        "tempo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Tempo and feel, e.g., 74 BPM · Slow Worship."
+        },
+        "instrumentationNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Notes for vocalists and instrumentalists."
+        },
+        "lyrics": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 6000,
+          "description": "Full formatted lyrics."
+        },
+        "mediaUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "YouTube or audio preview link."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the song is visible in the worship vault."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who added the song."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last updated timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "titleShona",
+        "language",
+        "musicalKey",
+        "tempo",
+        "instrumentationNotes",
+        "lyrics",
+        "mediaUrl",
+        "isPublished",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrayerEntry": {
+      "title": "PrayerEntry",
+      "description": "Global congregation prayer request or praise testimony.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["prayer", "testimony"],
+          "description": "Entry classification."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name or Anonymous."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "City or country of the member."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200,
+          "description": "Prayer request or testimony body."
+        },
+        "amenCount": {
+          "type": "number",
+          "description": "Count of members praying / saying Amen."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["public", "hidden"],
+          "description": "Moderation visibility status."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the submitting user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last updated timestamp."
+        }
+      },
+      "required": [
+        "type",
+        "authorName",
+        "location",
+        "message",
+        "amenCount",
+        "status",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MinistrySettings": {
+      "title": "MinistrySettings",
+      "description": "Public official social channel URLs configured by the Media & Info Department.",
+      "type": "object",
+      "properties": {
+        "whatsappChannelUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Official WhatsApp Channel URL."
+        },
+        "youtubeUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Official YouTube channel URL."
+        },
+        "facebookUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Official Facebook page URL."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who updated settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last updated timestamp."
+        }
+      },
+      "required": [
+        "whatsappChannelUrl",
+        "youtubeUrl",
+        "facebookUrl",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminDeskConfig": {
+      "title": "AdminDeskConfig",
+      "description": "Private Media Admin Desk PIN configuration.",
+      "type": "object",
+      "properties": {
+        "pin": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[0-9]{4,12}$",
+          "description": "Numeric Media Admin Desk PIN."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who updated PIN."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last updated timestamp."
+        }
+      },
+      "required": ["pin", "updatedBy", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Praise & Worship Media Desk administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Ministry schedule items visible when published."
+    },
+    "/songs/{songId}": {
+      "schema": { "$ref": "#/entities/Song" },
+      "description": "Worship Vault songs and lyrics visible when published."
+    },
+    "/prayers/{prayerId}": {
+      "schema": { "$ref": "#/entities/PrayerEntry" },
+      "description": "Global Prayer Wall requests and testimonies."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/MinistrySettings" },
+      "description": "Public ministry social links document (settingId == 'ministry')."
+    },
+    "/settings_private/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminDeskConfig" },
+      "description": "Admin-only Media Desk PIN configuration (settingId == 'admin')."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Registry of authorized Media Admin UIDs."
+    }
+  }
+}
