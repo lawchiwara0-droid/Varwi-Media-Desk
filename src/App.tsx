@@ -44,15 +44,17 @@ import {
 } from './firebase';
 import { TRANSLATIONS } from './i18n';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import type {
-  GalleryPhoto,
-  Language,
-  MemberProfile,
-  MinistryEvent,
-  MinistrySettings,
-  PrayerEntry,
-  TabId,
-  WorshipSong,
+import {
+  DEFAULT_REGIONAL_HUBS,
+  inferRegionalHub,
+  type GalleryPhoto,
+  type Language,
+  type MemberProfile,
+  type MinistryEvent,
+  type MinistrySettings,
+  type PrayerEntry,
+  type TabId,
+  type WorshipSong,
 } from './types';
 import { HomeScheduleView } from './components/HomeScheduleView';
 import { SongbookView } from './components/SongbookView';
@@ -60,9 +62,12 @@ import { FlyerMakerView } from './components/FlyerMakerView';
 import { MembersDirectoryView } from './components/MembersDirectoryView';
 import { PrayerAndAdminView } from './components/PrayerAndAdminView';
 
+const DEFAULT_RCZ_LOGO_URL = '/pwa-512x512.png';
+
 const STORAGE_KEYS = {
   lang: 'varwi_v1_lang',
   dark: 'varwi_v1_dark',
+  logo: 'varwi_v1_logo',
   events: 'varwi_v1_events',
   songs: 'varwi_v1_songs',
   prayers: 'varwi_v1_prayers',
@@ -96,10 +101,12 @@ function migrateCachedEvents(raw: MinistryEvent[]): MinistryEvent[] {
       ev.imageUrl && ev.imageUrl.includes('team_group_lawn_hero_1796996584648')
         ? SEED_EVENTS.find((s) => s.id === ev.id)?.imageUrl || ev.imageUrl
         : ev.imageUrl;
+    const congregation = ev.congregation || 'Harare Central';
     return {
       ...ev,
       category: cat,
-      congregation: ev.congregation || 'Harare Central',
+      hub: ev.hub || SEED_EVENTS.find((s) => s.id === ev.id)?.hub || inferRegionalHub(congregation),
+      congregation,
       title: ev.title.replace(/Pungwe/gi, 'All Night Prayer'),
       titleShona: ev.titleShona.replace(/Pungwe/gi, 'Munamato weHusiku'),
       description: ev.description.replace(/Pungwe/gi, 'All Night'),
@@ -107,12 +114,21 @@ function migrateCachedEvents(raw: MinistryEvent[]): MinistryEvent[] {
     };
   });
   const existingIds = new Set(normalized.map((e) => e.id));
-  const missingFlagships = SEED_EVENTS.filter(
+  const missingSeeds = SEED_EVENTS.filter(
     (se) =>
-      (se.category === 'annual_seminar' || se.category === 'main_conference') &&
+      (se.category === 'annual_seminar' ||
+        se.category === 'main_conference' ||
+        se.category === 'rehearsal') &&
       !existingIds.has(se.id),
   );
-  return [...missingFlagships, ...normalized];
+  return [...missingSeeds, ...normalized];
+}
+
+function migrateCachedMembers(raw: MemberProfile[]): MemberProfile[] {
+  return raw.map((m) => ({
+    ...m,
+    hub: m.hub || SEED_MEMBERS.find((sm) => sm.id === m.id)?.hub || inferRegionalHub(m.congregation),
+  }));
 }
 
 export default function App() {
@@ -135,7 +151,7 @@ export default function App() {
     loadCached<PrayerEntry[]>(STORAGE_KEYS.prayers, SEED_PRAYERS),
   );
   const [members, setMembers] = useState<MemberProfile[]>(() =>
-    loadCached<MemberProfile[]>(STORAGE_KEYS.members, SEED_MEMBERS),
+    migrateCachedMembers(loadCached<MemberProfile[]>(STORAGE_KEYS.members, SEED_MEMBERS)),
   );
   const [gallery, setGallery] = useState<GalleryPhoto[]>(() => {
     const cached = loadCached<GalleryPhoto[]>(STORAGE_KEYS.gallery, SEED_GALLERY);
@@ -159,9 +175,23 @@ export default function App() {
   const [adminPin, setAdminPin] = useState<string>(() =>
     loadCached<string>(STORAGE_KEYS.pin, '1234'),
   );
+  const [logoUrl, setLogoUrl] = useState<string>(() =>
+    loadCached<string>(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL),
+  );
 
   const isOnline = useOnlineStatus();
   const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"][sizes="192x192"]');
+    const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (iconLink) {
+      iconLink.href = logoUrl.startsWith('data:image/') ? logoUrl : '/pwa-192x192.png';
+    }
+    if (appleLink) {
+      appleLink.href = logoUrl.startsWith('data:image/') ? logoUrl : '/apple-touch-icon.png';
+    }
+  }, [logoUrl]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -220,6 +250,7 @@ export default function App() {
           youtubeUrl: cloudSettings.youtubeUrl || DEFAULT_SETTINGS.youtubeUrl,
           facebookUrl: cloudSettings.facebookUrl || DEFAULT_SETTINGS.facebookUrl,
           tiktokUrl: cloudSettings.tiktokUrl || DEFAULT_SETTINGS.tiktokUrl,
+          customHubs: cloudSettings.customHubs || [],
         };
         setSettings(mergedSettings);
         saveCached(STORAGE_KEYS.settings, mergedSettings);
@@ -518,6 +549,16 @@ export default function App() {
     saveCached(STORAGE_KEYS.gallery, SEED_GALLERY);
   };
 
+  const handleUpdateLogo = (nextLogoUrl: string) => {
+    setLogoUrl(nextLogoUrl);
+    saveCached(STORAGE_KEYS.logo, nextLogoUrl);
+  };
+
+  const handleResetLogo = () => {
+    setLogoUrl(DEFAULT_RCZ_LOGO_URL);
+    saveCached(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL);
+  };
+
   const handleSaveSettings = async (next: MinistrySettings) => {
     setSettings(next);
     saveCached(STORAGE_KEYS.settings, next);
@@ -542,6 +583,13 @@ export default function App() {
     }
   };
 
+  const availableHubs = Array.from(
+    new Set<string>([
+      ...DEFAULT_REGIONAL_HUBS,
+      ...(settings.customHubs || []).filter((h) => h.trim().length > 0),
+    ]),
+  );
+
   const navItems: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
     { id: 'home', label: t.navHome, icon: <Calendar className="w-5 h-5" /> },
     { id: 'songbook', label: t.navSongbook, icon: <Music className="w-5 h-5" /> },
@@ -558,10 +606,17 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="text-left font-display text-base sm:text-lg font-bold tracking-tight text-[#102542] dark:text-slate-100 whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 text-left font-display text-base sm:text-lg font-bold tracking-tight text-[#102542] dark:text-slate-100 whitespace-nowrap shrink-0 min-h-[44px]"
           >
-            <span className="sm:hidden">{t.brandShort}</span>
-            <span className="hidden sm:inline">{t.brandFull}</span>
+            <img
+              src={logoUrl}
+              alt="Reformed Church in Zimbabwe (RCZ) Official Crest"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border-2 border-[#D4A72C] bg-[#102542] shrink-0"
+            />
+            <span>
+              <span className="sm:hidden">{t.brandShort}</span>
+              <span className="hidden sm:inline">{t.brandFull}</span>
+            </span>
           </button>
 
           <nav
@@ -622,6 +677,7 @@ export default function App() {
             lang={lang}
             t={t}
             events={events}
+            hubs={availableHubs}
             settings={settings}
             gallery={gallery}
             onUpdateEvent={handleUpdateEvent}
@@ -645,6 +701,8 @@ export default function App() {
             lang={lang}
             t={t}
             gallery={gallery}
+            hubs={availableHubs}
+            logoUrl={logoUrl}
             initialPhotoUrl={flyerBgPhotoUrl}
             initialEvent={flyerPrefillEvent}
           />
@@ -654,6 +712,7 @@ export default function App() {
             lang={lang}
             t={t}
             members={members}
+            hubs={availableHubs}
             onAddMember={handleAddMember}
             onBulkAddMembers={handleBulkAddMembers}
             onUpdateMember={handleUpdateMember}
@@ -676,6 +735,7 @@ export default function App() {
             onAmenPrayer={handleAmenPrayer}
             onTogglePrayerVisibility={handleTogglePrayerVisibility}
             events={events}
+            hubs={availableHubs}
             onAddEvent={handleAddEvent}
             onUpdateEvent={handleUpdateEvent}
             onDeleteEvent={handleDeleteEvent}
@@ -688,6 +748,9 @@ export default function App() {
             onSetHeroGalleryPhoto={handleSetHeroGalleryPhoto}
             onDeleteGalleryPhoto={handleDeleteGalleryPhoto}
             onResetGallery={handleResetGallery}
+            logoUrl={logoUrl}
+            onUpdateLogo={handleUpdateLogo}
+            onResetLogo={handleResetLogo}
             settings={settings}
             onSaveSettings={handleSaveSettings}
             adminPin={adminPin}

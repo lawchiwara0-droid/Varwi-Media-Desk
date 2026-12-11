@@ -43,7 +43,7 @@ service cloud.firestore {
           'authorId', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'title', 'titleShona', 'category', 'congregation', 'dateIso', 'timeLabel',
+          'title', 'titleShona', 'category', 'hub', 'congregation', 'dateIso', 'timeLabel',
           'venue', 'description', 'descriptionShona', 'isPublished',
           'authorId', 'createdAt', 'updatedAt'
         ])
@@ -54,9 +54,11 @@ service cloud.firestore {
           'main_conference',
           'all_night',
           'prayer_rally',
+          'rehearsal',
           'crusade',
           'sunday_ministration'
         ]
+        && (!('hub' in data) || (data.hub is string && data.hub.size() >= 2 && data.hub.size() <= 80))
         && data.congregation is string && data.congregation.size() >= 2 && data.congregation.size() <= 120
         && data.dateIso is string && data.dateIso.size() >= 4 && data.dateIso.size() <= 32
         && data.dateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -121,10 +123,11 @@ service cloud.firestore {
           'authorId', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'fullName', 'congregation', 'role', 'phone', 'isActive',
+          'fullName', 'hub', 'congregation', 'role', 'phone', 'isActive',
           'authorId', 'createdAt', 'updatedAt'
         ])
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && (!('hub' in data) || (data.hub is string && data.hub.size() >= 2 && data.hub.size() <= 80))
         && data.congregation is string && data.congregation.size() >= 2 && data.congregation.size() <= 120
         && data.role in [
           'Vocalist',
@@ -149,12 +152,17 @@ service cloud.firestore {
           'whatsappChannelUrl', 'youtubeUrl', 'facebookUrl', 'tiktokUrl', 'updatedBy', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'whatsappChannelUrl', 'youtubeUrl', 'facebookUrl', 'tiktokUrl', 'updatedBy', 'updatedAt'
+          'whatsappChannelUrl', 'youtubeUrl', 'facebookUrl', 'tiktokUrl', 'customHubs', 'updatedBy', 'updatedAt'
         ])
         && data.whatsappChannelUrl is string && data.whatsappChannelUrl.size() <= 300
         && data.youtubeUrl is string && data.youtubeUrl.size() <= 300
         && data.facebookUrl is string && data.facebookUrl.size() <= 300
         && data.tiktokUrl is string && data.tiktokUrl.size() <= 300
+        && (!('customHubs' in data) || (
+          data.customHubs is list
+          && data.customHubs.size() <= 20
+          && (data.customHubs.size() == 0 || (data.customHubs[0] is string && data.customHubs[0].size() >= 2 && data.customHubs[0].size() <= 80))
+        ))
         && isValidId(data.updatedBy)
         && data.updatedAt is timestamp;
     }
@@ -195,7 +203,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'titleShona', 'category', 'congregation', 'dateIso', 'timeLabel',
+          'title', 'titleShona', 'category', 'hub', 'congregation', 'dateIso', 'timeLabel',
           'venue', 'description', 'descriptionShona', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(eventId) && isAdmin();
@@ -275,7 +283,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'fullName', 'congregation', 'role', 'phone', 'isActive', 'updatedAt'
+          'fullName', 'hub', 'congregation', 'role', 'phone', 'isActive', 'updatedAt'
         ]);
       allow delete: if isValidId(memberId) && isAdmin();
     }
@@ -295,7 +303,7 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'whatsappChannelUrl', 'youtubeUrl', 'facebookUrl', 'tiktokUrl', 'updatedBy', 'updatedAt'
+          'whatsappChannelUrl', 'youtubeUrl', 'facebookUrl', 'tiktokUrl', 'customHubs', 'updatedBy', 'updatedAt'
         ]);
       allow delete: if false;
     }

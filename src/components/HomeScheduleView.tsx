@@ -17,6 +17,7 @@ import { formatEventCategory, type Dictionary } from '../i18n';
 import { HERO_IMAGE_URL } from '../data/seedData';
 import {
   CONGREGATION_PRESETS,
+  inferRegionalHub,
   type EventCategory,
   type GalleryPhoto,
   type Language,
@@ -29,6 +30,7 @@ interface Props {
   lang: Language;
   t: Dictionary;
   events: MinistryEvent[];
+  hubs: string[];
   settings: MinistrySettings;
   gallery: GalleryPhoto[];
   onUpdateEvent: (id: string, ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
@@ -40,6 +42,7 @@ export const HomeScheduleView: React.FC<Props> = ({
   lang,
   t,
   events,
+  hubs,
   settings,
   gallery,
   onUpdateEvent,
@@ -47,12 +50,14 @@ export const HomeScheduleView: React.FC<Props> = ({
   onUsePhotoInFlyer,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<EventCategory | 'all'>('all');
+  const [selectedHub, setSelectedHub] = useState<string>('all');
   const [heroImgError, setHeroImgError] = useState(false);
   const [lightboxPhoto, setLightboxPhoto] = useState<GalleryPhoto | null>(null);
   const [editingFlagshipId, setEditingFlagshipId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftDate, setDraftDate] = useState('');
   const [draftTime, setDraftTime] = useState('');
+  const [draftHub, setDraftHub] = useState('Harare Hub');
   const [draftCongregation, setDraftCongregation] = useState('');
   const [draftVenue, setDraftVenue] = useState('');
   const [draftTheme, setDraftTheme] = useState('');
@@ -82,6 +87,7 @@ export const HomeScheduleView: React.FC<Props> = ({
     setDraftTitle(lang === 'sn' ? event.titleShona : event.title);
     setDraftDate(event.dateIso);
     setDraftTime(event.timeLabel);
+    setDraftHub(event.hub || inferRegionalHub(event.congregation));
     setDraftCongregation(event.congregation);
     setDraftVenue(event.venue);
     setDraftTheme(lang === 'sn' ? event.descriptionShona : event.description);
@@ -95,6 +101,7 @@ export const HomeScheduleView: React.FC<Props> = ({
       title: lang === 'en' ? cleanTitle : event.title,
       titleShona: lang === 'sn' ? cleanTitle : event.titleShona,
       category: event.category,
+      hub: draftHub || event.hub || inferRegionalHub(draftCongregation),
       congregation: draftCongregation.trim() || event.congregation,
       dateIso: draftDate || event.dateIso,
       timeLabel: draftTime.trim() || event.timeLabel,
@@ -109,21 +116,31 @@ export const HomeScheduleView: React.FC<Props> = ({
 
   const filteredEvents = useMemo(() => {
     const visible = events.filter((e) => e.isPublished);
-    const list =
+    const byCategory =
       selectedCategory === 'all'
         ? visible
         : visible.filter((e) => e.category === selectedCategory);
-    return [...list].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
-  }, [events, selectedCategory]);
+    const byHub =
+      selectedHub === 'all'
+        ? byCategory
+        : byCategory.filter(
+            (e) =>
+              (e.hub || inferRegionalHub(e.congregation)).toLowerCase() ===
+              selectedHub.toLowerCase(),
+          );
+    return [...byHub].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  }, [events, selectedCategory, selectedHub]);
 
   const buildWhatsAppShareUrl = (event: MinistryEvent) => {
     const title = lang === 'sn' ? event.titleShona : event.title;
     const desc = lang === 'sn' ? event.descriptionShona : event.description;
     const cat = formatEventCategory(event.category, lang);
+    const eventHub = event.hub || inferRegionalHub(event.congregation);
     const lines = [
       `*REFORMED CHURCH IN ZIMBABWE (RCZ)*`,
       `*VARWI VOKUNYENGETERA INTERNATIONAL*`,
       `${cat}: *${title}*`,
+      `${t.hostingHubPrefix} ${eventHub}`,
       `${t.hostedByPrefix} ${event.congregation}`,
       `Date: ${event.dateIso} (${event.timeLabel})`,
       `Venue: ${event.venue}`,
@@ -137,6 +154,7 @@ export const HomeScheduleView: React.FC<Props> = ({
 
   const categories: Array<{ id: EventCategory | 'all'; label: string }> = [
     { id: 'all', label: t.filterAll },
+    { id: 'rehearsal', label: formatEventCategory('rehearsal', lang) },
     { id: 'annual_seminar', label: formatEventCategory('annual_seminar', lang) },
     { id: 'main_conference', label: formatEventCategory('main_conference', lang) },
     { id: 'all_night', label: formatEventCategory('all_night', lang) },
@@ -351,7 +369,19 @@ export const HomeScheduleView: React.FC<Props> = ({
                           />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <select
+                            value={draftHub}
+                            onChange={(e) => setDraftHub(e.target.value)}
+                            aria-label={t.regionalHubLabel}
+                            className="min-h-[42px] px-3 py-2 rounded-xl border border-white/20 bg-[#091526] text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                          >
+                            {hubs.map((h) => (
+                              <option key={h} value={h}>
+                                {h}
+                              </option>
+                            ))}
+                          </select>
                           <input
                             type="text"
                             required
@@ -400,6 +430,8 @@ export const HomeScheduleView: React.FC<Props> = ({
                         <div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[#E5B942]">
                             <span>{formatEventCategory(event.category, lang)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{event.hub || inferRegionalHub(event.congregation)}</span>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono-tabular">{event.dateIso}</span>
                             <span aria-hidden="true">·</span>
@@ -535,9 +567,9 @@ export const HomeScheduleView: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* Upcoming Schedule & All Night Prayer Section */}
+      {/* Upcoming Schedule, Rehearsals & All Night Prayer Section */}
       <section className="space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="space-y-3.5">
           <div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#102542] dark:text-slate-100 [text-wrap:balance]">
               {t.upcomingHeading}
@@ -547,6 +579,47 @@ export const HomeScheduleView: React.FC<Props> = ({
             </p>
           </div>
 
+          {/* Regional Hub Filter Chips */}
+          <div
+            role="tablist"
+            aria-label={t.regionalHubLabel}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedHub === 'all'}
+              onClick={() => setSelectedHub('all')}
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+                selectedHub === 'all'
+                  ? 'bg-[#D4A72C] text-[#102542]'
+                  : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
+              }`}
+            >
+              {t.allHubsLabel}
+            </button>
+            {hubs.map((hubName) => {
+              const active = selectedHub.toLowerCase() === hubName.toLowerCase();
+              return (
+                <button
+                  key={hubName}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedHub(hubName)}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#D4A72C] text-[#102542] font-bold'
+                      : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
+                  }`}
+                >
+                  {hubName}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Event Category Filter */}
           <div
             role="tablist"
             aria-label="Event category filter"
@@ -584,6 +657,7 @@ export const HomeScheduleView: React.FC<Props> = ({
               const displayTitle = lang === 'sn' ? event.titleShona : event.title;
               const secondaryTitle = lang === 'sn' ? event.title : event.titleShona;
               const displayDesc = lang === 'sn' ? event.descriptionShona : event.description;
+              const eventHub = event.hub || inferRegionalHub(event.congregation);
 
               return (
                 <article
@@ -609,6 +683,10 @@ export const HomeScheduleView: React.FC<Props> = ({
                     <div>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#8C6A10] dark:text-[#E5B942]">
                         <span>{formatEventCategory(event.category, lang)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#0F6E6E] dark:text-[#57B8B8] font-semibold">
+                          {eventHub}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-tabular">{event.dateIso}</span>
                         <span aria-hidden="true">·</span>

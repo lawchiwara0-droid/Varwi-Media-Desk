@@ -24,10 +24,17 @@
             "main_conference",
             "all_night",
             "prayer_rally",
+            "rehearsal",
             "crusade",
             "sunday_ministration"
           ],
           "description": "Event category."
+        },
+        "hub": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Hosting Regional Hub (e.g., Masvingo Hub, Harare Hub, Midlands Hub)."
         },
         "congregation": {
           "type": "string",
@@ -271,6 +278,12 @@
           "maxLength": 120,
           "description": "Member full name."
         },
+        "hub": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Praise & Worship Regional Hub."
+        },
         "congregation": {
           "type": "string",
           "minLength": 2,
@@ -359,6 +372,10 @@
           "minLength": 0,
           "maxLength": 300,
           "description": "Official TikTok profile URL."
+        },
+        "customHubs": {
+          "type": "array",
+          "description": "Additional admin-configured regional hubs (e.g., Bulawayo Hub, Diaspora Hub)."
         },
         "updatedBy": {
           "type": "string",

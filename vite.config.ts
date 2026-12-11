@@ -23,10 +23,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Varwi Vokunyengetera Media',
-          short_name: 'Varwi Media',
+          name: 'RCZ · Varwi Vokunyengetera Media',
+          short_name: 'RCZ Varwi',
           description:
-            'Bilingual ChiShona & English Praise and Worship Media Hub for Varwi Vokunyengetera International.',
+            'Bilingual ChiShona & English Praise and Worship Media Hub for Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International.',
           theme_color: '#102542',
           background_color: '#FAF8F5',
           display: 'standalone',

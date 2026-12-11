@@ -20,6 +20,8 @@ import {
 import type { Dictionary } from '../i18n';
 import {
   CONGREGATION_PRESETS,
+  DEFAULT_REGIONAL_HUBS,
+  inferRegionalHub,
   type EventCategory,
   type GalleryPhoto,
   type Language,
@@ -44,6 +46,7 @@ interface Props {
   onAmenPrayer: (id: string) => Promise<void>;
   onTogglePrayerVisibility: (id: string, nextStatus: 'public' | 'hidden') => Promise<void>;
   events: MinistryEvent[];
+  hubs: string[];
   onAddEvent: (ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
   onUpdateEvent: (id: string, ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
   onDeleteEvent: (id: string) => Promise<void>;
@@ -56,6 +59,9 @@ interface Props {
   onSetHeroGalleryPhoto: (id: string) => void;
   onDeleteGalleryPhoto: (id: string) => void;
   onResetGallery: () => void;
+  logoUrl: string;
+  onUpdateLogo: (nextLogoUrl: string) => void;
+  onResetLogo: () => void;
   settings: MinistrySettings;
   onSaveSettings: (next: MinistrySettings) => Promise<void>;
   adminPin: string;
@@ -72,6 +78,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   onAmenPrayer,
   onTogglePrayerVisibility,
   events,
+  hubs,
   onAddEvent,
   onUpdateEvent,
   onDeleteEvent,
@@ -84,6 +91,9 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   onSetHeroGalleryPhoto,
   onDeleteGalleryPhoto,
   onResetGallery,
+  logoUrl,
+  onUpdateLogo,
+  onResetLogo,
   settings,
   onSaveSettings,
   adminPin,
@@ -116,11 +126,12 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [evtTitle, setEvtTitle] = useState('');
   const [evtTitleShona, setEvtTitleShona] = useState('');
-  const [evtCategory, setEvtCategory] = useState<EventCategory>('all_night');
-  const [evtCongregation, setEvtCongregation] = useState('Harare Central');
+  const [evtCategory, setEvtCategory] = useState<EventCategory>('rehearsal');
+  const [evtHub, setEvtHub] = useState<string>(hubs[0] || 'Masvingo Hub');
+  const [evtCongregation, setEvtCongregation] = useState('Masvingo');
   const [evtDate, setEvtDate] = useState('2026-12-25');
-  const [evtTime, setEvtTime] = useState('21:00 - 05:00 CAT');
-  const [evtVenue, setEvtVenue] = useState('Harare Central Sanctuary & Livestream');
+  const [evtTime, setEvtTime] = useState('14:00 - 17:00 CAT');
+  const [evtVenue, setEvtVenue] = useState('RCZ Masvingo Sanctuary');
   const [evtDesc, setEvtDesc] = useState('');
   const [evtDescShona, setEvtDescShona] = useState('');
 
@@ -140,11 +151,12 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   const [galCongregation, setGalCongregation] = useState('Harare Central');
   const [galCaption, setGalCaption] = useState('');
 
-  // Admin: Social Links & PIN state
+  // Admin: Social Links, Hubs & PIN state
   const [whatsappUrl, setWhatsappUrl] = useState(settings.whatsappChannelUrl);
   const [youtubeUrl, setYoutubeUrl] = useState(settings.youtubeUrl);
   const [facebookUrl, setFacebookUrl] = useState(settings.facebookUrl);
   const [tiktokUrl, setTiktokUrl] = useState(settings.tiktokUrl);
+  const [newHubName, setNewHubName] = useState('');
   const [newPin, setNewPin] = useState('');
 
   const flashFeedback = (msg: string) => {
@@ -156,11 +168,12 @@ export const PrayerAndAdminView: React.FC<Props> = ({
     setEditingEventId(null);
     setEvtTitle('');
     setEvtTitleShona('');
-    setEvtCategory('all_night');
-    setEvtCongregation('Harare Central');
+    setEvtCategory('rehearsal');
+    setEvtHub(hubs[0] || 'Masvingo Hub');
+    setEvtCongregation('Masvingo');
     setEvtDate('2026-12-25');
-    setEvtTime('21:00 - 05:00 CAT');
-    setEvtVenue('Harare Central Sanctuary & Livestream');
+    setEvtTime('14:00 - 17:00 CAT');
+    setEvtVenue('RCZ Masvingo Sanctuary');
     setEvtDesc('');
     setEvtDescShona('');
   };
@@ -170,6 +183,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
     setEvtTitle(ev.title);
     setEvtTitleShona(ev.titleShona);
     setEvtCategory(ev.category);
+    setEvtHub(ev.hub || inferRegionalHub(ev.congregation));
     setEvtCongregation(ev.congregation || 'Harare Central');
     setEvtDate(ev.dateIso);
     setEvtTime(ev.timeLabel);
@@ -230,6 +244,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
       title: evtTitle.trim(),
       titleShona: evtTitleShona.trim() || evtTitle.trim(),
       category: evtCategory,
+      hub: evtHub || inferRegionalHub(evtCongregation),
       congregation: evtCongregation.trim() || 'Harare Central',
       dateIso: evtDate,
       timeLabel: evtTime.trim() || '18:00 CAT',
@@ -312,6 +327,18 @@ export const PrayerAndAdminView: React.FC<Props> = ({
     }
   };
 
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 512, 0.9);
+      onUpdateLogo(compressed);
+      flashFeedback(t.savedToast);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleSaveLinks = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSaveSettings({
@@ -319,6 +346,35 @@ export const PrayerAndAdminView: React.FC<Props> = ({
       youtubeUrl: youtubeUrl.trim(),
       facebookUrl: facebookUrl.trim(),
       tiktokUrl: tiktokUrl.trim(),
+      customHubs: settings.customHubs || [],
+    });
+    flashFeedback(t.savedToast);
+  };
+
+  const handleAddHub = async (hubToAddRaw: string) => {
+    const clean = hubToAddRaw.trim();
+    if (clean.length < 2) return;
+    const existingLower = new Set(hubs.map((h) => h.toLowerCase()));
+    if (existingLower.has(clean.toLowerCase())) {
+      setNewHubName('');
+      return;
+    }
+    const nextCustom = [...(settings.customHubs || []), clean].slice(0, 20);
+    await onSaveSettings({
+      ...settings,
+      customHubs: nextCustom,
+    });
+    setNewHubName('');
+    flashFeedback(t.savedToast);
+  };
+
+  const handleRemoveCustomHub = async (hubName: string) => {
+    const nextCustom = (settings.customHubs || []).filter(
+      (h) => h.toLowerCase() !== hubName.toLowerCase(),
+    );
+    await onSaveSettings({
+      ...settings,
+      customHubs: nextCustom,
     });
     flashFeedback(t.savedToast);
   };
@@ -626,6 +682,49 @@ export const PrayerAndAdminView: React.FC<Props> = ({
             </button>
           </div>
 
+          {/* Official RCZ Crest Logo Manager */}
+          <div className="rounded-2xl border border-[#D4A72C]/45 bg-white dark:bg-[#102038] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <img
+                src={logoUrl}
+                alt="Official RCZ Crest"
+                className="w-14 h-14 rounded-full object-cover border-2 border-[#D4A72C] bg-[#102542] shrink-0"
+              />
+              <div className="min-w-0">
+                <h4 className="text-base font-bold text-[#102542] dark:text-slate-100">
+                  {t.adminLogoTitle}
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  {t.adminLogoDesc}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <label className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#D4A72C] text-[#102542] text-xs font-bold cursor-pointer hover:bg-[#e0b43b] whitespace-nowrap">
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>{t.adminUploadLogoBtn}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleLogoUpload(e)}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  onResetLogo();
+                  flashFeedback(t.savedToast);
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t.adminResetLogoBtn}</span>
+              </button>
+            </div>
+          </div>
+
           {/* Media Gallery Manager */}
           <div className="rounded-2xl border border-[#D4A72C]/45 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -788,16 +887,30 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                 placeholder="Musoro wechirongwa (ChiShona)"
                 className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
               />
-              <input
-                type="text"
-                required
-                list="admin-evt-congregation-list"
-                maxLength={120}
-                value={evtCongregation}
-                onChange={(e) => setEvtCongregation(e.target.value)}
-                placeholder={t.congregationLabel}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select
+                  value={evtHub}
+                  onChange={(e) => setEvtHub(e.target.value)}
+                  aria-label={t.regionalHubLabel}
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                >
+                  {hubs.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  list="admin-evt-congregation-list"
+                  maxLength={120}
+                  value={evtCongregation}
+                  onChange={(e) => setEvtCongregation(e.target.value)}
+                  placeholder={t.congregationLabel}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+              </div>
               <datalist id="admin-evt-congregation-list">
                 {CONGREGATION_PRESETS.map((c) => (
                   <option key={c} value={c} />
@@ -810,6 +923,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                   onChange={(e) => setEvtCategory(e.target.value as EventCategory)}
                   className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
                 >
+                  <option value="rehearsal">Hub Rehearsal</option>
                   <option value="annual_seminar">Annual Seminar</option>
                   <option value="main_conference">Main International Conference</option>
                   <option value="all_night">All Night Prayer</option>
@@ -876,6 +990,9 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                     <div className="min-w-0 truncate">
                       <span className="font-semibold text-[#102542] dark:text-slate-100">
                         {ev.title}
+                      </span>{' '}
+                      <span className="text-[#0F6E6E] dark:text-[#57B8B8]">
+                        · {ev.hub || inferRegionalHub(ev.congregation)}
                       </span>{' '}
                       <span className="text-slate-500">· {ev.congregation} ·</span>{' '}
                       <span className="text-slate-500 font-mono-tabular">{ev.dateIso}</span>
@@ -1098,8 +1215,72 @@ export const PrayerAndAdminView: React.FC<Props> = ({
               </button>
             </form>
 
-            {/* Admin PIN Security & Prayer Moderation */}
+            {/* Admin PIN Security, Regional Hubs & Prayer Moderation */}
             <div className="space-y-6">
+              {/* Regional Hubs Manager */}
+              <div className="rounded-2xl border border-[#D4A72C]/45 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5">
+                <div>
+                  <h4 className="text-base font-bold text-[#102542] dark:text-slate-100">
+                    {t.adminHubsTitle}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {t.adminHubsDesc}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {hubs.map((hubName) => {
+                    const isCore = (DEFAULT_REGIONAL_HUBS as readonly string[]).includes(hubName);
+                    return (
+                      <div
+                        key={hubName}
+                        className="inline-flex items-center gap-2 min-h-[36px] px-3 py-1 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-100"
+                      >
+                        <span>{hubName}</span>
+                        {isCore ? (
+                          <span className="text-[10px] text-[#8C6A10] dark:text-[#E5B942]">
+                            · {t.adminCoreHubBadge}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveCustomHub(hubName)}
+                            aria-label={`${t.deleteBtn} ${hubName}`}
+                            className="text-rose-600 dark:text-rose-400 hover:opacity-80"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleAddHub(newHubName);
+                  }}
+                  className="flex flex-col sm:flex-row gap-2"
+                >
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={newHubName}
+                    onChange={(e) => setNewHubName(e.target.value)}
+                    placeholder={t.adminAddHubPlaceholder}
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#D4A72C] text-[#102542] text-xs font-bold hover:bg-[#e0b43b] whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{t.adminAddHubBtn}</span>
+                  </button>
+                </form>
+              </div>
+
               <form
                 onSubmit={(e) => void handlePinUpdate(e)}
                 className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"

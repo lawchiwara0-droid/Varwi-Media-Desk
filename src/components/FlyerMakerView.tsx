@@ -4,6 +4,7 @@ import { DEFAULT_FLYER_PRESETS } from '../data/seedData';
 import type { Dictionary } from '../i18n';
 import {
   CONGREGATION_PRESETS,
+  inferRegionalHub,
   type FlyerPreset,
   type FlyerTemplateId,
   type GalleryPhoto,
@@ -16,6 +17,8 @@ interface Props {
   lang: Language;
   t: Dictionary;
   gallery: GalleryPhoto[];
+  hubs: string[];
+  logoUrl: string;
   initialPhotoUrl?: string | null;
   initialEvent?: MinistryEvent | null;
 }
@@ -77,6 +80,8 @@ export const FlyerMakerView: React.FC<Props> = ({
   lang,
   t,
   gallery,
+  hubs,
+  logoUrl,
   initialPhotoUrl,
   initialEvent,
 }) => {
@@ -91,6 +96,9 @@ export const FlyerMakerView: React.FC<Props> = ({
   const [title, setTitle] = useState(
     presets[0]?.title || 'Annual Seminar (Varwi Vokunyengetera International)',
   );
+  const [hub, setHub] = useState<string>(
+    presets[0]?.hub || hubs[0] || 'Harare Hub',
+  );
   const [congregation, setCongregation] = useState(
     presets[0]?.congregation || 'Harare Central & National Delegates',
   );
@@ -100,6 +108,7 @@ export const FlyerMakerView: React.FC<Props> = ({
     presets[0]?.template || 'royal_navy',
   );
   const [aspect, setAspect] = useState<AspectPreset>('status');
+  const [showCrestWatermark, setShowCrestWatermark] = useState(true);
   const heroOrFirstPhoto =
     gallery.find((g) => g.isHero)?.imageUrl || gallery[0]?.imageUrl || '';
   const [usePhotoBg, setUsePhotoBg] = useState<boolean>(Boolean(initialPhotoUrl));
@@ -107,6 +116,7 @@ export const FlyerMakerView: React.FC<Props> = ({
     initialPhotoUrl || heroOrFirstPhoto,
   );
   const [loadedBgImg, setLoadedBgImg] = useState<HTMLImageElement | null>(null);
+  const [loadedLogoImg, setLoadedLogoImg] = useState<HTMLImageElement | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [presetSaved, setPresetSaved] = useState(false);
 
@@ -126,6 +136,7 @@ export const FlyerMakerView: React.FC<Props> = ({
   useEffect(() => {
     if (!initialEvent) return;
     setTitle(lang === 'sn' ? initialEvent.titleShona : initialEvent.title);
+    setHub(initialEvent.hub || inferRegionalHub(initialEvent.congregation));
     setCongregation(initialEvent.congregation);
     setMessage(lang === 'sn' ? initialEvent.descriptionShona : initialEvent.description);
     setDateVenue(`${initialEvent.dateIso} · ${initialEvent.timeLabel} · ${initialEvent.venue}`);
@@ -161,6 +172,26 @@ export const FlyerMakerView: React.FC<Props> = ({
       cancelled = true;
     };
   }, [usePhotoBg, selectedPhotoUrl]);
+
+  useEffect(() => {
+    if (!logoUrl) {
+      setLoadedLogoImg(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!cancelled) setLoadedLogoImg(img);
+    };
+    img.onerror = () => {
+      if (!cancelled) setLoadedLogoImg(null);
+    };
+    img.src = logoUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [logoUrl]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -228,6 +259,20 @@ export const FlyerMakerView: React.FC<Props> = ({
     const bodyInk = isLight ? '#2B3D55' : '#F3F6FA';
     const frameStroke = isLight ? 'rgba(16, 37, 66, 0.2)' : 'rgba(212, 167, 44, 0.55)';
 
+    // Subtle Official RCZ Crest Watermark centered behind text
+    if (showCrestWatermark && loadedLogoImg) {
+      const wmSize = aspect === 'status' ? 560 : 480;
+      const wmX = width / 2;
+      const wmY = height * 0.54;
+      ctx.save();
+      ctx.globalAlpha = isLight ? 0.08 : 0.1;
+      ctx.beginPath();
+      ctx.arc(wmX, wmY, wmSize / 2, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(loadedLogoImg, wmX - wmSize / 2, wmY - wmSize / 2, wmSize, wmSize);
+      ctx.restore();
+    }
+
     // Outer liturgical border frame
     const pad = 54;
     ctx.strokeStyle = frameStroke;
@@ -238,17 +283,39 @@ export const FlyerMakerView: React.FC<Props> = ({
     ctx.lineWidth = 1.5;
     ctx.strokeRect(pad + 14, pad + 14, width - (pad + 14) * 2, height - (pad + 14) * 2);
 
-    // Emblem at top center
-    const emblemY = aspect === 'status' ? 220 : 138;
-    ctx.strokeStyle = accentInk;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(width / 2, emblemY, 42, 0, Math.PI * 2);
-    ctx.stroke();
+    // Official RCZ Crest Emblem at top center
+    const emblemY = aspect === 'status' ? 210 : 134;
+    const crestRadius = aspect === 'status' ? 54 : 44;
+    if (loadedLogoImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(width / 2, emblemY, crestRadius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(
+        loadedLogoImg,
+        width / 2 - crestRadius,
+        emblemY - crestRadius,
+        crestRadius * 2,
+        crestRadius * 2,
+      );
+      ctx.restore();
 
-    ctx.fillStyle = accentInk;
-    ctx.fillRect(width / 2 - 4, emblemY - 25, 8, 50);
-    ctx.fillRect(width / 2 - 17, emblemY - 9, 34, 8);
+      ctx.strokeStyle = accentInk;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(width / 2, emblemY, crestRadius, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = accentInk;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(width / 2, emblemY, 42, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = accentInk;
+      ctx.fillRect(width / 2 - 4, emblemY - 25, 8, 50);
+      ctx.fillRect(width / 2 - 17, emblemY - 9, 34, 8);
+    }
 
     // Ministry Header Eyebrow & Editable Banner Tag
     ctx.textAlign = 'center';
@@ -264,14 +331,16 @@ export const FlyerMakerView: React.FC<Props> = ({
       emblemY + 128,
     );
 
-    if (congregation.trim()) {
+    if (hub.trim() || congregation.trim()) {
       ctx.fillStyle = accentInk;
-      ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(
-        `${lang === 'sn' ? 'Ungano / Dunhu' : 'Host Congregation'}: ${congregation.trim()}`,
-        width / 2,
-        emblemY + 166,
-      );
+      ctx.font = '600 23px "Plus Jakarta Sans", sans-serif';
+      const hubText = hub.trim() ? `${hub.trim()}` : '';
+      const congText = congregation.trim()
+        ? `${lang === 'sn' ? 'Ungano' : 'Host'}: ${congregation.trim()}`
+        : '';
+      const combinedLine =
+        hubText && congText ? `${hubText} · ${congText}` : hubText || congText;
+      ctx.fillText(combinedLine, width / 2, emblemY + 168);
     }
 
     // Divider line
@@ -366,6 +435,7 @@ export const FlyerMakerView: React.FC<Props> = ({
   }, [
     title,
     bannerTag,
+    hub,
     congregation,
     message,
     dateVenue,
@@ -376,6 +446,8 @@ export const FlyerMakerView: React.FC<Props> = ({
     lang,
     usePhotoBg,
     loadedBgImg,
+    loadedLogoImg,
+    showCrestWatermark,
   ]);
 
   const handleDownload = () => {
@@ -403,6 +475,7 @@ export const FlyerMakerView: React.FC<Props> = ({
     setActivePresetId(preset.id);
     setPresetName(lang === 'sn' ? preset.labelSn : preset.labelEn);
     setTitle(preset.title);
+    setHub(preset.hub || inferRegionalHub(preset.congregation));
     setCongregation(preset.congregation);
     setMessage(preset.message);
     setDateVenue(preset.dateVenue);
@@ -417,6 +490,7 @@ export const FlyerMakerView: React.FC<Props> = ({
         labelEn: lang === 'en' ? presetName.trim() || p.labelEn : p.labelEn,
         labelSn: lang === 'sn' ? presetName.trim() || p.labelSn : p.labelSn,
         title,
+        hub,
         congregation,
         message,
         dateVenue,
@@ -540,7 +614,27 @@ export const FlyerMakerView: React.FC<Props> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label
+                htmlFor="flyer-hub"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.flyerHubLabel}
+              </label>
+              <select
+                id="flyer-hub"
+                value={hub}
+                onChange={(e) => setHub(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              >
+                {hubs.map((h) => (
+                  <option key={h} value={h}>
+                    {h}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label
                 htmlFor="flyer-congregation"
@@ -776,6 +870,16 @@ export const FlyerMakerView: React.FC<Props> = ({
                 {t.aspectSquare}
               </button>
             </div>
+
+            <label className="mt-3 inline-flex items-center gap-2.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showCrestWatermark}
+                onChange={(e) => setShowCrestWatermark(e.target.checked)}
+                className="w-4 h-4 accent-[#D4A72C]"
+              />
+              <span>{t.flyerShowWatermarkLabel}</span>
+            </label>
           </div>
 
           <button

@@ -1,7 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, Music, Play, Search } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  ExternalLink,
+  ListMusic,
+  Music,
+  Play,
+  Plus,
+  Search,
+  Share2,
+  Trash2,
+} from 'lucide-react';
 import { formatSongLanguage, type Dictionary } from '../i18n';
-import type { Language, SongLanguage, WorshipSong } from '../types';
+import type { Language, SetlistItem, SongLanguage, WorshipSong } from '../types';
 import { getVideoLinkMeta } from '../utils/videoLinks';
 
 interface Props {
@@ -10,11 +26,187 @@ interface Props {
   songs: WorshipSong[];
 }
 
+const RCZ_HYMN_PLAY_URL = 'https://play.google.com/store/apps/details?id=io.tatenda.rcz';
+const RCZ_HYMN_INTENT_URL =
+  'intent://#Intent;package=io.tatenda.rcz;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dio.tatenda.rcz;end';
+
+const SETLIST_STORAGE_KEY = 'varwi_v1_setlist';
+const SETLIST_TITLE_KEY = 'varwi_v1_setlist_title';
+
+const DEFAULT_SETLIST: SetlistItem[] = [
+  {
+    id: 'seed-set-1',
+    kind: 'hymn',
+    hymnNumber: 1,
+    title: 'Rwiyo 1 — Opening Hymn of Adoration',
+    keyOrNote: 'Opening Prayer',
+  },
+  {
+    id: 'seed-set-2',
+    kind: 'korasi',
+    title: 'Mwari Makanaka (God You Are Good)',
+    keyOrNote: 'G Major · 76 BPM',
+  },
+];
+
+function loadSetlist(): SetlistItem[] {
+  try {
+    const raw = localStorage.getItem(SETLIST_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETLIST;
+    const parsed = JSON.parse(raw) as SetlistItem[];
+    return Array.isArray(parsed) ? parsed : DEFAULT_SETLIST;
+  } catch {
+    return DEFAULT_SETLIST;
+  }
+}
+
+function loadSetlistTitle(): string {
+  try {
+    return (
+      localStorage.getItem(SETLIST_TITLE_KEY) ||
+      'Sunday Morning Worship · RCZ Varwi Vokunyengetera'
+    );
+  } catch {
+    return 'Sunday Morning Worship · RCZ Varwi Vokunyengetera';
+  }
+}
+
 export const SongbookView: React.FC<Props> = ({ lang, t, songs }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [langFilter, setLangFilter] = useState<SongLanguage | 'all'>('all');
   const [expandedSongId, setExpandedSongId] = useState<string>(songs[0]?.id ?? '');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Setlist Builder State
+  const [setlistOpen, setSetlistOpen] = useState(true);
+  const [serviceTitle, setServiceTitle] = useState<string>(loadSetlistTitle);
+  const [setlist, setSetlist] = useState<SetlistItem[]>(loadSetlist);
+  const [hymnNumInput, setHymnNumInput] = useState('');
+  const [hymnTitleInput, setHymnTitleInput] = useState('');
+  const [hymnError, setHymnError] = useState('');
+  const [korasiTitleInput, setKorasiTitleInput] = useState('');
+  const [korasiNoteInput, setKorasiNoteInput] = useState('');
+  const [orderCopied, setOrderCopied] = useState(false);
+
+  const isAndroid =
+    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
+  const persistSetlist = (next: SetlistItem[]) => {
+    setSetlist(next);
+    try {
+      localStorage.setItem(SETLIST_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleServiceTitleChange = (val: string) => {
+    setServiceTitle(val);
+    try {
+      localStorage.setItem(SETLIST_TITLE_KEY, val);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleAddHymn = (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = Number.parseInt(hymnNumInput.trim(), 10);
+    if (!Number.isInteger(num) || num < 1 || num > 270) {
+      setHymnError(t.hymnNumberRangeError);
+      return;
+    }
+    setHymnError('');
+    const labelTitle = hymnTitleInput.trim()
+      ? `Rwiyo ${num} — ${hymnTitleInput.trim()}`
+      : `Rwiyo ${num} (Nziyo Dzekereke)`;
+    const nextItem: SetlistItem = {
+      id: `set-hymn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'hymn',
+      hymnNumber: num,
+      title: labelTitle,
+      keyOrNote: 'RCZ Hymn Book',
+    };
+    persistSetlist([...setlist, nextItem]);
+    setHymnNumInput('');
+    setHymnTitleInput('');
+  };
+
+  const handleAddCustomKorasi = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!korasiTitleInput.trim()) return;
+    const nextItem: SetlistItem = {
+      id: `set-korasi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'korasi',
+      title: korasiTitleInput.trim(),
+      keyOrNote: korasiNoteInput.trim() || undefined,
+    };
+    persistSetlist([...setlist, nextItem]);
+    setKorasiTitleInput('');
+    setKorasiNoteInput('');
+  };
+
+  const handleToggleSongInSetlist = (song: WorshipSong) => {
+    const existing = setlist.find(
+      (item) => item.kind === 'korasi' && item.title === song.title,
+    );
+    if (existing) {
+      persistSetlist(setlist.filter((item) => item.id !== existing.id));
+    } else {
+      const nextItem: SetlistItem = {
+        id: `set-song-${song.id}-${Date.now()}`,
+        kind: 'korasi',
+        title: song.title,
+        keyOrNote: `${song.musicalKey} · ${song.tempo}`,
+      };
+      persistSetlist([...setlist, nextItem]);
+      setSetlistOpen(true);
+    }
+  };
+
+  const handleMoveItem = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= setlist.length) return;
+    const copy = [...setlist];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(target, 0, moved);
+    persistSetlist(copy);
+  };
+
+  const handleRemoveSetlistItem = (id: string) => {
+    persistSetlist(setlist.filter((item) => item.id !== id));
+  };
+
+  const buildOrderOfWorshipText = () => {
+    const titleHeader =
+      serviceTitle.trim() || 'Sunday Worship Service · RCZ Varwi Vokunyengetera';
+    const lines = setlist.map((item, idx) => {
+      const prefix = `${idx + 1}.`;
+      const kindTag = item.kind === 'hymn' ? 'RCZ Hymn' : 'Korasi';
+      const note = item.keyOrNote ? ` (${item.keyOrNote})` : '';
+      return `${prefix} [${kindTag}] ${item.title}${note}`;
+    });
+    return [
+      `*Reformed Church in Zimbabwe (RCZ)*`,
+      `*${titleHeader}*`,
+      ``,
+      `*Order of Worship / Urongwa hweNdzimbo:*`,
+      ...lines,
+      ``,
+      `— Varwi Vokunyengetera Praise & Worship Media Hub`,
+    ].join('\n');
+  };
+
+  const handleCopyOrder = async () => {
+    if (setlist.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(buildOrderOfWorshipText());
+      setOrderCopied(true);
+      window.setTimeout(() => setOrderCopied(false), 2500);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
 
   const filteredSongs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -61,6 +253,289 @@ export const SongbookView: React.FC<Props> = ({ lang, t, songs }) => {
         </p>
       </div>
 
+      {/* RCZ Hymn Book (Nziyo Dzekereke App) Quick-Launch Card */}
+      <section className="rounded-2xl border border-[#D4A72C]/65 bg-gradient-to-br from-[#102542] via-[#132E54] to-[#0D1E36] text-white p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-4 min-w-0">
+          <div className="w-12 h-12 rounded-xl bg-[#D4A72C] text-[#102542] flex items-center justify-center shrink-0">
+            <BookOpen className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#E5B942]">
+              {t.hymnBookCardEyebrow}
+            </p>
+            <h3 className="mt-0.5 text-lg sm:text-xl font-bold text-white">
+              {t.hymnBookCardTitle}
+            </h3>
+            <p className="mt-1 text-xs sm:text-sm text-slate-200 max-w-2xl">
+              {t.hymnBookCardDesc}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <a
+            href={isAndroid ? RCZ_HYMN_INTENT_URL : RCZ_HYMN_PLAY_URL}
+            target={isAndroid ? undefined : '_blank'}
+            rel={isAndroid ? undefined : 'noopener noreferrer'}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-xs sm:text-sm font-bold hover:bg-[#e0b43b] transition-colors whitespace-nowrap"
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>{t.openHymnBookBtn}</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+
+          <a
+            href={RCZ_HYMN_PLAY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-white/25 bg-white/10 text-white text-xs font-semibold hover:bg-white/15 transition-colors whitespace-nowrap"
+          >
+            <span>{t.openPlayStoreBtn}</span>
+            <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+          </a>
+        </div>
+      </section>
+
+      {/* Service Setlist Builder */}
+      <section className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] overflow-hidden">
+        <div className="p-5 sm:p-6 flex items-center justify-between gap-4 border-b border-[#EFECE6] dark:border-slate-800">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#102542] text-[#D4A72C] flex items-center justify-center shrink-0">
+              <ListMusic className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-lg font-bold text-[#102542] dark:text-slate-100">
+                {t.setlistHeading}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                {t.setlistSubheading}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSetlistOpen((prev) => !prev)}
+            aria-expanded={setlistOpen}
+            aria-label={t.setlistHeading}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
+          >
+            {setlistOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+        </div>
+
+        {setlistOpen ? (
+          <div className="p-5 sm:p-6 space-y-5">
+            <div>
+              <label
+                htmlFor="setlist-service-title"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.setlistServiceLabel}
+              </label>
+              <input
+                id="setlist-service-title"
+                type="text"
+                maxLength={120}
+                value={serviceTitle}
+                onChange={(e) => handleServiceTitleChange(e.target.value)}
+                placeholder={t.setlistServicePlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Add Official RCZ Hymn (Rwiyo 1-270) */}
+              <form
+                onSubmit={handleAddHymn}
+                className="rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5] dark:bg-[#091322] p-4 space-y-2.5"
+              >
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={270}
+                    inputMode="numeric"
+                    value={hymnNumInput}
+                    onChange={(e) => {
+                      setHymnNumInput(e.target.value);
+                      if (hymnError) setHymnError('');
+                    }}
+                    placeholder={t.hymnNumberLabel}
+                    className="sm:w-36 min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-sm font-mono-tabular text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                  />
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={hymnTitleInput}
+                    onChange={(e) => setHymnTitleInput(e.target.value)}
+                    placeholder={t.hymnTitlePlaceholder}
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-bold hover:opacity-90 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{t.addHymnBtn}</span>
+                  </button>
+                </div>
+                {hymnError ? (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    {hymnError}
+                  </p>
+                ) : null}
+              </form>
+
+              {/* Add Custom Korasi */}
+              <form
+                onSubmit={handleAddCustomKorasi}
+                className="rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5] dark:bg-[#091322] p-4 flex flex-col sm:flex-row gap-2 items-stretch"
+              >
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={korasiTitleInput}
+                  onChange={(e) => setKorasiTitleInput(e.target.value)}
+                  placeholder={t.korasiTitlePlaceholder}
+                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                />
+                <input
+                  type="text"
+                  maxLength={48}
+                  value={korasiNoteInput}
+                  onChange={(e) => setKorasiNoteInput(e.target.value)}
+                  placeholder={t.korasiNotePlaceholder}
+                  className="sm:w-36 min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl border border-[#D4A72C] text-[#102542] dark:text-[#E5B942] bg-white dark:bg-[#102038] text-xs font-bold hover:bg-[#D4A72C]/10 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t.addKorasiBtn}</span>
+                </button>
+              </form>
+            </div>
+
+            {/* Active Order of Worship List */}
+            {setlist.length === 0 ? (
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 py-3">
+                {t.emptySetlistHint}
+              </p>
+            ) : (
+              <div className="divide-y divide-[#EFECE6] dark:divide-slate-800 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5]/60 dark:bg-[#091322]/60">
+                {setlist.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="px-4 py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-mono-tabular text-xs font-bold text-[#8C6A10] dark:text-[#E5B942] w-6 shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-[#0F6E6E] dark:text-[#57B8B8]">
+                          {item.kind === 'hymn'
+                            ? `RCZ Hymn · Rwiyo #${item.hymnNumber ?? ''}`
+                            : 'Praise & Worship · Korasi'}
+                          {item.keyOrNote ? ` · ${item.keyOrNote}` : ''}
+                        </p>
+                        <p className="text-sm font-bold text-[#102542] dark:text-slate-100 truncate">
+                          {item.title}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleMoveItem(idx, -1)}
+                        disabled={idx === 0}
+                        aria-label="Move up"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-30"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMoveItem(idx, 1)}
+                        disabled={idx === setlist.length - 1}
+                        aria-label="Move down"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-30"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSetlistItem(item.id)}
+                        aria-label={`${t.deleteBtn} ${item.title}`}
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* One-tap Copy & Share Order of Worship */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={setlist.length === 0}
+                  onClick={() => void handleCopyOrder()}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#D4A72C] text-[#102542] text-xs font-bold hover:bg-[#e0b43b] transition-colors disabled:opacity-50"
+                >
+                  {orderCopied ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>{t.orderCopiedToast}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>{t.copyOrderWorshipBtn}</span>
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={
+                    setlist.length > 0
+                      ? `https://wa.me/?text=${encodeURIComponent(buildOrderOfWorshipText())}`
+                      : undefined
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-disabled={setlist.length === 0}
+                  className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#102542] text-white dark:bg-slate-800 dark:text-[#E5B942] text-xs font-semibold transition-opacity ${
+                    setlist.length === 0
+                      ? 'opacity-40 pointer-events-none'
+                      : 'hover:opacity-90'
+                  }`}
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>{t.sendSetlistWhatsAppBtn}</span>
+                </a>
+              </div>
+
+              {setlist.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => persistSetlist([])}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t.clearSetlistBtn}</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
       {/* Search & Language Filter Toolbar */}
       <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between">
         <div className="relative flex-1 max-w-xl">
@@ -105,6 +580,9 @@ export const SongbookView: React.FC<Props> = ({ lang, t, songs }) => {
           {filteredSongs.map((song) => {
             const isOpen = expandedSongId === song.id;
             const isCopied = copiedId === song.id;
+            const inSetlist = setlist.some(
+              (item) => item.kind === 'korasi' && item.title === song.title,
+            );
 
             return (
               <article
@@ -142,6 +620,19 @@ export const SongbookView: React.FC<Props> = ({ lang, t, songs }) => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSongInSetlist(song)}
+                      className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                        inSetlist
+                          ? 'bg-[#D4A72C]/20 text-[#8C6A10] dark:bg-[#D4A72C]/25 dark:text-[#E5B942] border border-[#D4A72C]/60'
+                          : 'border border-[#D4A72C]/55 text-[#102542] dark:text-[#E5B942] hover:bg-[#D4A72C]/10'
+                      }`}
+                    >
+                      {inSetlist ? <Check className="w-4 h-4" /> : <ListMusic className="w-4 h-4" />}
+                      <span>{inSetlist ? t.addedToSetlistBtn : t.addToSetlistBtn}</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => void handleCopyLyrics(song)}

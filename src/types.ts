@@ -2,11 +2,29 @@ export type Language = 'en' | 'sn';
 
 export type TabId = 'home' | 'songbook' | 'flyer' | 'members' | 'prayer';
 
+export const DEFAULT_REGIONAL_HUBS = [
+  'Masvingo Hub',
+  'Harare Hub',
+  'Midlands Hub',
+] as const;
+
+export function inferRegionalHub(congregation?: string): string {
+  const c = (congregation || '').toLowerCase();
+  if (/masvingo|jichidza|zaka|chivi|gut|bikita|mwenezi|chiredzi/.test(c)) {
+    return 'Masvingo Hub';
+  }
+  if (/midlands|gweru|kwekwe|zvishavane|shurugwi|gokwe|redcliff/.test(c)) {
+    return 'Midlands Hub';
+  }
+  return 'Harare Hub';
+}
+
 export type EventCategory =
   | 'annual_seminar'
   | 'main_conference'
   | 'all_night'
   | 'prayer_rally'
+  | 'rehearsal'
   | 'crusade'
   | 'sunday_ministration';
 
@@ -15,6 +33,7 @@ export interface MinistryEvent {
   title: string;
   titleShona: string;
   category: EventCategory;
+  hub?: string;
   congregation: string;
   dateIso: string;
   timeLabel: string;
@@ -75,6 +94,9 @@ export const CONGREGATION_PRESETS = [
   'Jichidza',
   'Zaka',
   'Masvingo',
+  'Gweru',
+  'Kwekwe',
+  'Zvishavane',
   'Bulawayo',
   'Diaspora',
 ] as const;
@@ -82,6 +104,7 @@ export const CONGREGATION_PRESETS = [
 export interface MemberProfile {
   id: string;
   fullName: string;
+  hub?: string;
   congregation: string;
   role: MemberRole;
   phone: string;
@@ -94,6 +117,7 @@ export interface MinistrySettings {
   youtubeUrl: string;
   facebookUrl: string;
   tiktokUrl: string;
+  customHubs?: string[];
 }
 
 export type FlyerTemplateId = 'royal_navy' | 'dawn_worship' | 'clean_poster';
@@ -103,6 +127,7 @@ export interface FlyerPreset {
   labelEn: string;
   labelSn: string;
   title: string;
+  hub?: string;
   congregation: string;
   message: string;
   dateVenue: string;
@@ -118,3 +143,15 @@ export interface GalleryPhoto {
   imageUrl: string;
   isHero?: boolean;
 }
+
+export type SetlistItemKind = 'hymn' | 'korasi';
+
+export interface SetlistItem {
+  id: string;
+  kind: SetlistItemKind;
+  hymnNumber?: number;
+  title: string;
+  keyOrNote?: string;
+  sectionLabel?: string;
+}
+

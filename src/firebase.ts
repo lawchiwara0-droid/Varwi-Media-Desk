@@ -26,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
+  inferRegionalHub,
   MEMBER_ROLES,
   type EventCategory,
   type MemberProfile,
@@ -133,6 +134,7 @@ function normalizeEventCategory(raw: unknown): EventCategory {
     raw === 'annual_seminar' ||
     raw === 'main_conference' ||
     raw === 'prayer_rally' ||
+    raw === 'rehearsal' ||
     raw === 'crusade' ||
     raw === 'sunday_ministration'
   ) {
@@ -159,12 +161,14 @@ export async function fetchPublicEvents(): Promise<MinistryEvent[]> {
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
+      const congregation = String(data.congregation || 'Harare Central');
       return {
         id: d.id,
         title: String(data.title || ''),
         titleShona: String(data.titleShona || ''),
         category: normalizeEventCategory(data.category),
-        congregation: String(data.congregation || 'Harare Central'),
+        hub: data.hub ? String(data.hub) : inferRegionalHub(congregation),
+        congregation,
         dateIso: String(data.dateIso || '2026-12-20'),
         timeLabel: String(data.timeLabel || ''),
         venue: String(data.venue || ''),
@@ -246,10 +250,12 @@ export async function fetchCloudMembers(): Promise<MemberProfile[]> {
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
+      const congregation = String(data.congregation || 'Harare');
       return {
         id: d.id,
         fullName: String(data.fullName || ''),
-        congregation: String(data.congregation || 'Harare'),
+        hub: data.hub ? String(data.hub) : inferRegionalHub(congregation),
+        congregation,
         role: normalizeRole(data.role),
         phone: String(data.phone || ''),
         isActive: Boolean(data.isActive),
@@ -266,11 +272,15 @@ export async function fetchMinistrySettings(): Promise<MinistrySettings | null> 
     const snap = await getDoc(doc(db, 'settings', 'ministry'));
     if (!snap.exists()) return null;
     const data = snap.data();
+    const customHubs = Array.isArray(data.customHubs)
+      ? data.customHubs.filter((h): h is string => typeof h === 'string' && h.trim().length >= 2)
+      : [];
     return {
       whatsappChannelUrl: String(data.whatsappChannelUrl || ''),
       youtubeUrl: String(data.youtubeUrl || ''),
       facebookUrl: String(data.facebookUrl || ''),
       tiktokUrl: String(data.tiktokUrl || ''),
+      customHubs,
     };
   } catch (error) {
     console.warn('Settings fetch fallback to defaults:', error);
@@ -290,6 +300,7 @@ export async function createCloudEvent(
     title: clampStr(input.title, 140, 'Ministry Gathering'),
     titleShona: clampStr(input.titleShona || input.title, 140, 'Chirongwa'),
     category: normalizeEventCategory(input.category),
+    hub: clampStr(input.hub || inferRegionalHub(input.congregation), 80, 'Harare Hub'),
     congregation: clampStr(input.congregation, 120, 'Harare Central'),
     dateIso: /^\d{4}-\d{2}-\d{2}$/.test(input.dateIso) ? input.dateIso : '2026-12-20',
     timeLabel: clampStr(input.timeLabel, 64, '18:00 CAT'),
@@ -306,6 +317,7 @@ export async function createCloudEvent(
     return {
       ...input,
       category: payload.category,
+      hub: payload.hub,
       congregation: payload.congregation,
       id,
       authorId: uid,
@@ -325,6 +337,7 @@ export async function updateCloudEvent(
       title: clampStr(input.title, 140, 'Ministry Gathering'),
       titleShona: clampStr(input.titleShona || input.title, 140, 'Chirongwa'),
       category: normalizeEventCategory(input.category),
+      hub: clampStr(input.hub || inferRegionalHub(input.congregation), 80, 'Harare Hub'),
       congregation: clampStr(input.congregation, 120, 'Harare Central'),
       dateIso: /^\d{4}-\d{2}-\d{2}$/.test(input.dateIso) ? input.dateIso : '2026-12-20',
       timeLabel: clampStr(input.timeLabel, 64, '18:00 CAT'),
@@ -399,6 +412,7 @@ export async function createCloudMember(
   const path = `members/${id}`;
   const payload = {
     fullName: clampStr(input.fullName, 120, 'Team Member'),
+    hub: clampStr(input.hub || inferRegionalHub(input.congregation), 80, 'Harare Hub'),
     congregation: clampStr(input.congregation, 120, 'Harare'),
     role: normalizeRole(input.role),
     phone: clampStr(input.phone, 32, '+2630000000'),
@@ -411,6 +425,7 @@ export async function createCloudMember(
     await setDoc(doc(db, 'members', id), payload);
     return {
       ...input,
+      hub: payload.hub,
       role: payload.role,
       id,
       authorId: uid,
@@ -428,6 +443,7 @@ export async function updateCloudMember(
   try {
     await updateDoc(doc(db, 'members', memberId), {
       fullName: clampStr(input.fullName, 120, 'Team Member'),
+      hub: clampStr(input.hub || inferRegionalHub(input.congregation), 80, 'Harare Hub'),
       congregation: clampStr(input.congregation, 120, 'Harare'),
       role: normalizeRole(input.role),
       phone: clampStr(input.phone, 32, '+2630000000'),
@@ -515,6 +531,10 @@ export async function saveCloudMinistrySettings(settings: MinistrySettings): Pro
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Authentication required');
   const path = 'settings/ministry';
+  const cleanCustomHubs = (settings.customHubs || [])
+    .map((h) => clampStr(h, 80))
+    .filter((h) => h.length >= 2)
+    .slice(0, 20);
   try {
     await setDoc(
       doc(db, 'settings', 'ministry'),
@@ -523,6 +543,7 @@ export async function saveCloudMinistrySettings(settings: MinistrySettings): Pro
         youtubeUrl: clampStr(settings.youtubeUrl, 300, ''),
         facebookUrl: clampStr(settings.facebookUrl, 300, ''),
         tiktokUrl: clampStr(settings.tiktokUrl, 300, ''),
+        customHubs: cleanCustomHubs,
         updatedBy: uid,
         updatedAt: serverTimestamp(),
       },

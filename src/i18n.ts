@@ -42,6 +42,15 @@ export interface Dictionary {
   galleryHeading: string;
   gallerySubheading: string;
   useInFlyerBtn: string;
+  allHubsLabel: string;
+  regionalHubLabel: string;
+  hostingHubPrefix: string;
+  flyerHubLabel: string;
+  adminHubsTitle: string;
+  adminHubsDesc: string;
+  adminAddHubPlaceholder: string;
+  adminAddHubBtn: string;
+  adminCoreHubBadge: string;
   // Songbook
   songbookHeading: string;
   songbookSubheading: string;
@@ -58,6 +67,29 @@ export interface Dictionary {
   viewLyrics: string;
   hideLyrics: string;
   noSongsFound: string;
+  hymnBookCardEyebrow: string;
+  hymnBookCardTitle: string;
+  hymnBookCardDesc: string;
+  openHymnBookBtn: string;
+  openPlayStoreBtn: string;
+  setlistHeading: string;
+  setlistSubheading: string;
+  setlistServiceLabel: string;
+  setlistServicePlaceholder: string;
+  hymnNumberLabel: string;
+  hymnTitlePlaceholder: string;
+  addHymnBtn: string;
+  korasiTitlePlaceholder: string;
+  korasiNotePlaceholder: string;
+  addKorasiBtn: string;
+  addToSetlistBtn: string;
+  addedToSetlistBtn: string;
+  copyOrderWorshipBtn: string;
+  orderCopiedToast: string;
+  sendSetlistWhatsAppBtn: string;
+  clearSetlistBtn: string;
+  emptySetlistHint: string;
+  hymnNumberRangeError: string;
   // Flyer Maker
   flyerHeading: string;
   flyerSubheading: string;
@@ -84,6 +116,7 @@ export interface Dictionary {
   renamePresetLabel: string;
   savePresetBtn: string;
   presetSavedToast: string;
+  flyerShowWatermarkLabel: string;
   // Members Directory
   membersHeading: string;
   membersSubheading: string;
@@ -151,6 +184,10 @@ export interface Dictionary {
   adminSetHeroBtn: string;
   adminActiveHero: string;
   adminResetGallery: string;
+  adminLogoTitle: string;
+  adminLogoDesc: string;
+  adminUploadLogoBtn: string;
+  adminResetLogoBtn: string;
   saveChanges: string;
   savedToast: string;
   deleteBtn: string;
@@ -206,6 +243,15 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     galleryHeading: 'Ministry Gallery & Fellowship Moments',
     gallerySubheading: 'Reformed Church in Zimbabwe (RCZ) Praise & Worship and Media Team serving in our black, gold, and teal chitenge uniform.',
     useInFlyerBtn: 'Use as Flyer Background',
+    allHubsLabel: 'All Hubs',
+    regionalHubLabel: 'Regional Hub',
+    hostingHubPrefix: 'Hub:',
+    flyerHubLabel: 'Hosting Regional Hub',
+    adminHubsTitle: 'Praise & Worship Regional Hubs',
+    adminHubsDesc: 'Official regional hubs (Masvingo, Harare, Midlands) plus optional extra hubs such as Bulawayo or Diaspora.',
+    adminAddHubPlaceholder: 'e.g. Bulawayo Hub or Diaspora Hub',
+    adminAddHubBtn: 'Add Hub',
+    adminCoreHubBadge: 'Core Hub',
     songbookHeading: 'Worship Vault & Songbook',
     songbookSubheading: 'Ndzimbo neMashoko — lyrics, musical keys, and tempo notes for vocalists and band.',
     searchSongsPlaceholder: 'Search song title, ChiShona phrase, or key...',
@@ -221,6 +267,29 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     viewLyrics: 'Open Lyrics',
     hideLyrics: 'Close Lyrics',
     noSongsFound: 'No songs matched your search.',
+    hymnBookCardEyebrow: 'Reformed Church in Zimbabwe · Official Hymnal',
+    hymnBookCardTitle: 'Open RCZ Hymn Book (Nziyo Dzekereke App)',
+    hymnBookCardDesc: 'Launch Nziyo Dzekereke (Hymns 1–270) straight from your Android phone or install via Google Play.',
+    openHymnBookBtn: 'Open RCZ Hymn Book',
+    openPlayStoreBtn: 'Google Play Store',
+    setlistHeading: 'Service Setlist Builder (Order of Worship)',
+    setlistSubheading: 'Combine official RCZ Hymns (Rwiyo 1–270) with Praise & Worship Makorasi, then copy or send the full order to WhatsApp.',
+    setlistServiceLabel: 'Service / Gathering Title',
+    setlistServicePlaceholder: 'e.g. Sunday Morning Service · Harare Central',
+    hymnNumberLabel: 'Rwiyo # (1–270)',
+    hymnTitlePlaceholder: 'Optional hymn title / verse note',
+    addHymnBtn: 'Add RCZ Hymn',
+    korasiTitlePlaceholder: 'Add custom Korasi title...',
+    korasiNotePlaceholder: 'Key / Tempo (e.g. G Maj)',
+    addKorasiBtn: 'Add Korasi',
+    addToSetlistBtn: '+ Setlist',
+    addedToSetlistBtn: 'In Setlist',
+    copyOrderWorshipBtn: 'Copy Order of Worship for WhatsApp',
+    orderCopiedToast: 'Order of Worship copied',
+    sendSetlistWhatsAppBtn: 'Send to WhatsApp',
+    clearSetlistBtn: 'Clear List',
+    emptySetlistHint: 'Add an RCZ Hymn (1–270) above or click "+ Setlist" on any song below to build your worship order.',
+    hymnNumberRangeError: 'Enter an RCZ Hymn number from 1 to 270.',
     flyerHeading: '10-Second WhatsApp Flyer Maker',
     flyerSubheading: 'Create crisp branded status posters and scripture cards with editable headlines, presets, and host congregation.',
     flyerTitleLabel: 'Headline / Alert Title (Editable)',
@@ -246,6 +315,7 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     renamePresetLabel: 'Active Preset Name (Editable)',
     savePresetBtn: 'Save Preset Edits',
     presetSavedToast: 'Preset updated',
+    flyerShowWatermarkLabel: 'Official RCZ Crest Watermark',
     membersHeading: 'Praise & Worship & Media Roster',
     membersSubheading: 'Nhengo — manage vocalists, instrumentalists, and media team contacts across congregations.',
     searchMembersPlaceholder: 'Search member name, congregation, role, or phone...',
@@ -310,6 +380,10 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     adminSetHeroBtn: 'Set as Hero',
     adminActiveHero: 'Active Hero',
     adminResetGallery: 'Reset Defaults',
+    adminLogoTitle: 'Official RCZ Logo Crest',
+    adminLogoDesc: 'Shown in the top header, app icon, and as the watermark on every WhatsApp flyer.',
+    adminUploadLogoBtn: 'Upload Official RCZ Logo',
+    adminResetLogoBtn: 'Reset Crest',
     saveChanges: 'Save Changes',
     savedToast: 'Saved successfully',
     deleteBtn: 'Remove',
@@ -363,6 +437,15 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     galleryHeading: 'Mifananidzo yeChikwata neKuwirirana',
     gallerySubheading: 'Chikwata cheNdzimbo neMedia cheReformed Church in Zimbabwe (RCZ) chichishumira muuniform yeblack, gold neteal.',
     useInFlyerBtn: 'Shandisa paChiziviso',
+    allHubsLabel: 'MaHub Ose',
+    regionalHubLabel: 'Regional Hub',
+    hostingHubPrefix: 'Hub:',
+    flyerHubLabel: 'Regional Hub iri Kutambira',
+    adminHubsTitle: 'MaHub ePraise & Worship (Masvingo, Harare, Midlands)',
+    adminHubsDesc: 'MaHub makuru matatu pamwe nekugona kuwedzera mamwe akaita seBulawayo kana Diaspora.',
+    adminAddHubPlaceholder: 'semuenzaniso: Bulawayo Hub kana Diaspora Hub',
+    adminAddHubBtn: 'Wedzera Hub',
+    adminCoreHubBadge: 'Hub Huru',
     songbookHeading: 'Dura reNdzimbo neMashoko',
     songbookSubheading: 'Ndzimbo neMashoko — mashoko akazara, makiyi emimhanzi, nemanomano evaimbi.',
     searchSongsPlaceholder: 'Tsvaga zita rerwiyo, shoko, kana kiyi...',
@@ -378,6 +461,29 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     viewLyrics: 'Vhura Mashoko',
     hideLyrics: 'Vhara Mashoko',
     noSongsFound: 'Hapana rwiyo rwawanikwa pane zvawatsvaga.',
+    hymnBookCardEyebrow: 'Reformed Church in Zimbabwe · Bhuku reNziyo',
+    hymnBookCardTitle: 'Vhura Bhuku reNziyo dzeRCZ (Nziyo Dzekereke App)',
+    hymnBookCardDesc: 'Vhura Nziyo Dzekereke (Rwiyo 1–270) pafoni yako yeAndroid kana kutora paGoogle Play.',
+    openHymnBookBtn: 'Vhura RCZ Hymn Book',
+    openPlayStoreBtn: 'Google Play Store',
+    setlistHeading: 'Urongwa hweNdzimbo dzeSvondo (Setlist Builder)',
+    setlistSubheading: 'Sanganisa Nziyo dzeRCZ (Rwiyo 1–270) neMakorasi ekurumbidza, wobva wakopa kana kutumira paWhatsApp.',
+    setlistServiceLabel: 'Zita reMusangano / Svondo',
+    setlistServicePlaceholder: 'semuenzaniso: Kushumira kweSvondo · Harare Central',
+    hymnNumberLabel: 'Rwiyo # (1–270)',
+    hymnTitlePlaceholder: 'Zita rerwiyo kana ndima (sarudza)',
+    addHymnBtn: 'Wedzera Rwiyo',
+    korasiTitlePlaceholder: 'Nyora zita reKorasi...',
+    korasiNotePlaceholder: 'Kiyi (semuenzaniso: G Maj)',
+    addKorasiBtn: 'Wedzera Korasi',
+    addToSetlistBtn: '+ Setlist',
+    addedToSetlistBtn: 'MuSetlist',
+    copyOrderWorshipBtn: 'Kopa Urongwa hweNdzimbo kuWhatsApp',
+    orderCopiedToast: 'Urongwa hwakopwa',
+    sendSetlistWhatsAppBtn: 'Tumira paWhatsApp',
+    clearSetlistBtn: 'Bvisa Zvose',
+    emptySetlistHint: 'Wedzera Rwiyo rweRCZ (1–270) pamusoro kana kubaya "+ Setlist" parwiyo rwuri pasi.',
+    hymnNumberRangeError: 'Nyora nhamba yeRwiyo kubva pana 1 kusvika 270.',
     flyerHeading: 'Gadzira Chiziviso cheWhatsApp (10s)',
     flyerSubheading: 'Gadzira zvinyorwa zveWhatsApp Status, Channels, neFacebook zvinoenderana neUngano rwenyu.',
     flyerTitleLabel: 'Musoro weChiziviso (Chinja)',
@@ -403,6 +509,7 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     renamePresetLabel: 'Zita rePreset (Chinja)',
     savePresetBtn: 'Chengetedza Preset',
     presetSavedToast: 'Preset yachengetedzwa',
+    flyerShowWatermarkLabel: 'Chidhindo cheRCZ (Watermark)',
     membersHeading: 'Nhengo dzeNdzimbo neMedia Team',
     membersSubheading: 'Nhengo — vaimbi, varidzi vezviridzwa, nevatungamiriri vemedia mumaungano ose.',
     searchMembersPlaceholder: 'Tsvaga zita, ungano, basa, kana nhamba...',
@@ -467,6 +574,10 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     adminSetHeroBtn: 'Ita Hero Banner',
     adminActiveHero: 'Hero Banner',
     adminResetGallery: 'Dzorera Mifananidzo',
+    adminLogoTitle: 'Chidhindo cheRCZ (Logo Crest)',
+    adminLogoDesc: 'Chinoonekwa pamusoro, paApp icon, uye seWatermark pazviziviso zveWhatsApp.',
+    adminUploadLogoBtn: 'Isa Official RCZ Logo',
+    adminResetLogoBtn: 'Dzorera Logo',
     saveChanges: 'Chengetedza',
     savedToast: 'Zvakachengetedzwa',
     deleteBtn: 'Bvisa',
@@ -486,6 +597,7 @@ export function formatEventCategory(category: EventCategory, lang: Language): st
     main_conference: { en: 'Main International Conference', sn: 'Musangano Mukuru weGore' },
     all_night: { en: 'All Night Prayer', sn: 'Munamato weHusiku' },
     prayer_rally: { en: 'Prayer Rally', sn: 'Musangano weMinamato' },
+    rehearsal: { en: 'Hub Rehearsal', sn: 'Kudzidzira kweHub' },
     crusade: { en: 'Crusade', sn: 'Crusade yeVhangeri' },
     sunday_ministration: { en: 'Sunday Ministration', sn: 'Kushumira kweSvondo' },
   };

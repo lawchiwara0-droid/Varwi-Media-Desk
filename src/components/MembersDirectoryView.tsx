@@ -13,6 +13,7 @@ import {
 import { formatMemberRole, type Dictionary } from '../i18n';
 import {
   CONGREGATION_PRESETS,
+  inferRegionalHub,
   MEMBER_ROLES,
   type Language,
   type MemberProfile,
@@ -23,6 +24,7 @@ interface Props {
   lang: Language;
   t: Dictionary;
   members: MemberProfile[];
+  hubs: string[];
   onAddMember: (member: Omit<MemberProfile, 'id' | 'authorId'>) => Promise<void>;
   onBulkAddMembers: (members: Array<Omit<MemberProfile, 'id' | 'authorId'>>) => Promise<void>;
   onUpdateMember: (id: string, member: Omit<MemberProfile, 'id' | 'authorId'>) => Promise<void>;
@@ -68,6 +70,7 @@ function parseBulkLines(text: string): Array<Omit<MemberProfile, 'id' | 'authorI
     if (fullName.length >= 2) {
       parsed.push({
         fullName,
+        hub: inferRegionalHub(congregation),
         congregation,
         role,
         phone,
@@ -82,12 +85,14 @@ export const MembersDirectoryView: React.FC<Props> = ({
   lang,
   t,
   members,
+  hubs,
   onAddMember,
   onBulkAddMembers,
   onUpdateMember,
   onDeleteMember,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [hubFilter, setHubFilter] = useState<string>('all');
   const [congFilter, setCongFilter] = useState<string>('all');
   const [roleFilter, setRoleFilter] = useState<MemberRole | 'all'>('all');
   const [activeOnly, setActiveOnly] = useState(false);
@@ -95,6 +100,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
   // Form state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
+  const [hub, setHub] = useState<string>(hubs[0] || 'Masvingo Hub');
   const [congregation, setCongregation] = useState('Harare');
   const [role, setRole] = useState<MemberRole>('Vocalist');
   const [phone, setPhone] = useState('');
@@ -116,7 +122,11 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return members.filter((m) => {
+      const mHub = m.hub || inferRegionalHub(m.congregation);
       if (activeOnly && !m.isActive) return false;
+      if (hubFilter !== 'all' && mHub.toLowerCase() !== hubFilter.toLowerCase()) {
+        return false;
+      }
       if (congFilter !== 'all' && m.congregation.toLowerCase() !== congFilter.toLowerCase()) {
         return false;
       }
@@ -124,12 +134,13 @@ export const MembersDirectoryView: React.FC<Props> = ({
       if (!q) return true;
       return (
         m.fullName.toLowerCase().includes(q) ||
+        mHub.toLowerCase().includes(q) ||
         m.congregation.toLowerCase().includes(q) ||
         m.role.toLowerCase().includes(q) ||
         m.phone.toLowerCase().includes(q)
       );
     });
-  }, [members, searchQuery, congFilter, roleFilter, activeOnly]);
+  }, [members, searchQuery, hubFilter, congFilter, roleFilter, activeOnly]);
 
   const parsedBulkPreview = useMemo(() => parseBulkLines(bulkText), [bulkText]);
 
@@ -141,6 +152,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const resetForm = () => {
     setEditingId(null);
     setFullName('');
+    setHub(hubs[0] || 'Masvingo Hub');
     setCongregation('Harare');
     setRole('Vocalist');
     setPhone('');
@@ -152,6 +164,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
     if (fullName.trim().length < 2 || phone.trim().length < 5) return;
     const payload = {
       fullName: fullName.trim(),
+      hub: hub || inferRegionalHub(congregation),
       congregation: congregation.trim() || 'Harare',
       role,
       phone: phone.trim(),
@@ -178,6 +191,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const startEdit = (m: MemberProfile) => {
     setEditingId(m.id);
     setFullName(m.fullName);
+    setHub(m.hub || inferRegionalHub(m.congregation));
     setCongregation(m.congregation);
     setRole(m.role);
     setPhone(m.phone);
@@ -187,6 +201,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const toggleStatus = async (m: MemberProfile) => {
     await onUpdateMember(m.id, {
       fullName: m.fullName,
+      hub: m.hub || inferRegionalHub(m.congregation),
       congregation: m.congregation,
       role: m.role,
       phone: m.phone,
@@ -304,6 +319,23 @@ export const MembersDirectoryView: React.FC<Props> = ({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              {t.regionalHubLabel}
+            </label>
+            <select
+              value={hub}
+              onChange={(e) => setHub(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+            >
+              {hubs.map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               {t.congregationLabel}
             </label>
             <input
@@ -384,6 +416,46 @@ export const MembersDirectoryView: React.FC<Props> = ({
 
         {/* Roster List & Filters */}
         <div className="lg:col-span-8 space-y-4">
+          {/* Regional Hub Filter Chips */}
+          <div
+            role="tablist"
+            aria-label={t.regionalHubLabel}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={hubFilter === 'all'}
+              onClick={() => setHubFilter('all')}
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+                hubFilter === 'all'
+                  ? 'bg-[#D4A72C] text-[#102542]'
+                  : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
+              }`}
+            >
+              {t.allHubsLabel}
+            </button>
+            {hubs.map((hubName) => {
+              const active = hubFilter.toLowerCase() === hubName.toLowerCase();
+              return (
+                <button
+                  key={hubName}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setHubFilter(hubName)}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#D4A72C] text-[#102542] font-bold'
+                      : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#D4A72C]/55 hover:bg-[#D4A72C]/10'
+                  }`}
+                >
+                  {hubName}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div className="relative sm:col-span-2 lg:col-span-2">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -449,9 +521,10 @@ export const MembersDirectoryView: React.FC<Props> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredMembers.map((member) => {
+                const memberHub = member.hub || inferRegionalHub(member.congregation);
                 const digits = normalizeWhatsAppDigits(member.phone);
                 const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(
-                  `Mhoroi / Greetings ${member.fullName} (${member.congregation}), Varwi Vokunyengetera Media Team:`,
+                  `Mhoroi / Greetings ${member.fullName} (${memberHub} · ${member.congregation}), Varwi Vokunyengetera Media Team:`,
                 )}`;
 
                 return (
@@ -462,6 +535,10 @@ export const MembersDirectoryView: React.FC<Props> = ({
                     <div>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#8C6A10] dark:text-[#E5B942]">
                         <span>{formatMemberRole(member.role, lang)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#0F6E6E] dark:text-[#57B8B8] font-semibold">
+                          {memberHub}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span className="text-[#102542] dark:text-slate-200 font-semibold">
                           {member.congregation}
