@@ -75,12 +75,11 @@ export const DIRTY_DOZEN_CASES = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '09. Rejects non-admin changing prayer status to hidden',
-    collection: 'prayers',
-    docId: 'prayer_1',
-    operation: 'update',
+    name: '09. Rejects non-admin reading or listing /members PII phone records',
+    collection: 'members',
+    docId: 'mem_1',
+    operation: 'list',
     auth: { uid: 'member_2', email: 'member2@example.com', email_verified: true },
-    payload: { status: 'hidden' },
     expected: 'PERMISSION_DENIED',
   },
   {
@@ -92,11 +91,11 @@ export const DIRTY_DOZEN_CASES = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '11. Rejects invalid path variable ID with special characters',
-    collection: 'prayers',
+    name: '11. Rejects invalid path variable ID with special characters on /members',
+    collection: 'members',
     docId: 'bad$id*poison',
     operation: 'create',
-    auth: { uid: 'member_1', email: 'member@example.com', email_verified: true },
+    auth: { uid: 'admin_1', email: 'lawchiwara0@gmail.com', email_verified: true },
     expected: 'PERMISSION_DENIED',
   },
   {

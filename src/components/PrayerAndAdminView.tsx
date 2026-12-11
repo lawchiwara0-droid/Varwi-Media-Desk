@@ -3,26 +3,35 @@ import type { User } from 'firebase/auth';
 import {
   Check,
   HeartHandshake,
+  Image as ImageIcon,
   KeyRound,
   Lock,
   LogOut,
+  Pencil,
   Plus,
+  RotateCcw,
   Send,
   ShieldCheck,
+  Star,
   Trash2,
   Unlock,
+  Upload,
 } from 'lucide-react';
 import type { Dictionary } from '../i18n';
-import type {
-  EventCategory,
-  Language,
-  MinistryEvent,
-  MinistrySettings,
-  PrayerEntry,
-  PrayerEntryType,
-  SongLanguage,
-  WorshipSong,
+import {
+  CONGREGATION_PRESETS,
+  type EventCategory,
+  type GalleryPhoto,
+  type Language,
+  type MinistryEvent,
+  type MinistrySettings,
+  type PrayerEntry,
+  type PrayerEntryType,
+  type SongLanguage,
+  type WorshipSong,
 } from '../types';
+import { compressImageFile } from '../utils/imageUpload';
+import { isHeavyRawVideoUrl } from '../utils/videoLinks';
 
 interface Props {
   lang: Language;
@@ -36,10 +45,17 @@ interface Props {
   onTogglePrayerVisibility: (id: string, nextStatus: 'public' | 'hidden') => Promise<void>;
   events: MinistryEvent[];
   onAddEvent: (ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
+  onUpdateEvent: (id: string, ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
   onDeleteEvent: (id: string) => Promise<void>;
   songs: WorshipSong[];
   onAddSong: (song: Omit<WorshipSong, 'id' | 'authorId'>) => Promise<void>;
   onDeleteSong: (id: string) => Promise<void>;
+  gallery: GalleryPhoto[];
+  onAddGalleryPhoto: (photo: Omit<GalleryPhoto, 'id'>) => void;
+  onReplaceGalleryPhoto: (id: string, nextImageUrl: string) => void;
+  onSetHeroGalleryPhoto: (id: string) => void;
+  onDeleteGalleryPhoto: (id: string) => void;
+  onResetGallery: () => void;
   settings: MinistrySettings;
   onSaveSettings: (next: MinistrySettings) => Promise<void>;
   adminPin: string;
@@ -57,10 +73,17 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   onTogglePrayerVisibility,
   events,
   onAddEvent,
+  onUpdateEvent,
   onDeleteEvent,
   songs,
   onAddSong,
   onDeleteSong,
+  gallery,
+  onAddGalleryPhoto,
+  onReplaceGalleryPhoto,
+  onSetHeroGalleryPhoto,
+  onDeleteGalleryPhoto,
+  onResetGallery,
   settings,
   onSaveSettings,
   adminPin,
@@ -89,10 +112,12 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
 
-  // Admin: Add Event state
+  // Admin: Add / Edit Event state
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [evtTitle, setEvtTitle] = useState('');
   const [evtTitleShona, setEvtTitleShona] = useState('');
-  const [evtCategory, setEvtCategory] = useState<EventCategory>('pungwe');
+  const [evtCategory, setEvtCategory] = useState<EventCategory>('all_night');
+  const [evtCongregation, setEvtCongregation] = useState('Harare Central');
   const [evtDate, setEvtDate] = useState('2026-12-25');
   const [evtTime, setEvtTime] = useState('21:00 - 05:00 CAT');
   const [evtVenue, setEvtVenue] = useState('Harare Central Sanctuary & Livestream');
@@ -108,16 +133,49 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   const [songNotes, setSongNotes] = useState('');
   const [songLyrics, setSongLyrics] = useState('');
   const [songMediaUrl, setSongMediaUrl] = useState('');
+  const [songMediaWarning, setSongMediaWarning] = useState('');
+
+  // Admin: Gallery Upload state
+  const [galTitle, setGalTitle] = useState('');
+  const [galCongregation, setGalCongregation] = useState('Harare Central');
+  const [galCaption, setGalCaption] = useState('');
 
   // Admin: Social Links & PIN state
   const [whatsappUrl, setWhatsappUrl] = useState(settings.whatsappChannelUrl);
   const [youtubeUrl, setYoutubeUrl] = useState(settings.youtubeUrl);
   const [facebookUrl, setFacebookUrl] = useState(settings.facebookUrl);
+  const [tiktokUrl, setTiktokUrl] = useState(settings.tiktokUrl);
   const [newPin, setNewPin] = useState('');
 
   const flashFeedback = (msg: string) => {
     setFeedbackMsg(msg);
     window.setTimeout(() => setFeedbackMsg(''), 3000);
+  };
+
+  const resetEventForm = () => {
+    setEditingEventId(null);
+    setEvtTitle('');
+    setEvtTitleShona('');
+    setEvtCategory('all_night');
+    setEvtCongregation('Harare Central');
+    setEvtDate('2026-12-25');
+    setEvtTime('21:00 - 05:00 CAT');
+    setEvtVenue('Harare Central Sanctuary & Livestream');
+    setEvtDesc('');
+    setEvtDescShona('');
+  };
+
+  const startEditingEvent = (ev: MinistryEvent) => {
+    setEditingEventId(ev.id);
+    setEvtTitle(ev.title);
+    setEvtTitleShona(ev.titleShona);
+    setEvtCategory(ev.category);
+    setEvtCongregation(ev.congregation || 'Harare Central');
+    setEvtDate(ev.dateIso);
+    setEvtTime(ev.timeLabel);
+    setEvtVenue(ev.venue);
+    setEvtDesc(ev.description);
+    setEvtDescShona(ev.descriptionShona);
   };
 
   const handlePrayerSubmit = async (e: React.FormEvent) => {
@@ -159,35 +217,45 @@ export const PrayerAndAdminView: React.FC<Props> = ({
       setWhatsappUrl(settings.whatsappChannelUrl);
       setYoutubeUrl(settings.youtubeUrl);
       setFacebookUrl(settings.facebookUrl);
+      setTiktokUrl(settings.tiktokUrl);
     } else {
       setPinError(t.invalidPinError);
     }
   };
 
-  const handleCreateEvent = async (e: React.FormEvent) => {
+  const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!evtTitle.trim() || !evtDesc.trim()) return;
-    await onAddEvent({
+    const payload: Omit<MinistryEvent, 'id' | 'authorId'> = {
       title: evtTitle.trim(),
       titleShona: evtTitleShona.trim() || evtTitle.trim(),
       category: evtCategory,
+      congregation: evtCongregation.trim() || 'Harare Central',
       dateIso: evtDate,
       timeLabel: evtTime.trim() || '18:00 CAT',
       venue: evtVenue.trim() || 'Sanctuary & Online',
       description: evtDesc.trim(),
       descriptionShona: evtDescShona.trim() || evtDesc.trim(),
       isPublished: true,
-    });
-    setEvtTitle('');
-    setEvtTitleShona('');
-    setEvtDesc('');
-    setEvtDescShona('');
+    };
+
+    if (editingEventId) {
+      await onUpdateEvent(editingEventId, payload);
+    } else {
+      await onAddEvent(payload);
+    }
+    resetEventForm();
     flashFeedback(t.savedToast);
   };
 
   const handleCreateSong = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!songTitle.trim() || songLyrics.trim().length < 10) return;
+    if (songMediaUrl.trim() && isHeavyRawVideoUrl(songMediaUrl)) {
+      setSongMediaWarning(t.adminVideoRawWarning);
+      return;
+    }
+    setSongMediaWarning('');
     await onAddSong({
       title: songTitle.trim(),
       titleShona: songTitleShona.trim() || songTitle.trim(),
@@ -207,12 +275,50 @@ export const PrayerAndAdminView: React.FC<Props> = ({
     flashFeedback(t.savedToast);
   };
 
+  const handleUploadNewGalleryPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 1200, 0.82);
+      const titleText = galTitle.trim() || file.name.replace(/\.[^.]+$/, '') || 'Team Photo';
+      onAddGalleryPhoto({
+        title: titleText,
+        titleShona: titleText,
+        caption: galCaption.trim() || 'Praise & Worship Media Team',
+        congregation: galCongregation.trim() || 'Harare Central',
+        imageUrl: compressed,
+        isHero: false,
+      });
+      setGalTitle('');
+      setGalCaption('');
+      flashFeedback(t.savedToast);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleReplacePhoto = async (
+    id: string,
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 1200, 0.82);
+      onReplaceGalleryPhoto(id, compressed);
+      flashFeedback(t.savedToast);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleSaveLinks = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSaveSettings({
       whatsappChannelUrl: whatsappUrl.trim(),
       youtubeUrl: youtubeUrl.trim(),
       facebookUrl: facebookUrl.trim(),
+      tiktokUrl: tiktokUrl.trim(),
     });
     flashFeedback(t.savedToast);
   };
@@ -240,7 +346,6 @@ export const PrayerAndAdminView: React.FC<Props> = ({
           </p>
         </div>
 
-        {/* Sub-view Switcher */}
         <div className="inline-flex p-1 rounded-xl bg-white dark:bg-[#102038] border border-[#E6E1D8] dark:border-slate-800 self-start">
           <button
             type="button"
@@ -267,7 +372,6 @@ export const PrayerAndAdminView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Feedback Banner */}
       {feedbackMsg ? (
         <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
           <Check className="w-4 h-4 shrink-0" />
@@ -310,7 +414,6 @@ export const PrayerAndAdminView: React.FC<Props> = ({
 
       {subTab === 'wall' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Submit Prayer / Testimony Form */}
           <form
             onSubmit={(e) => void handlePrayerSubmit(e)}
             className="lg:col-span-5 rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-4"
@@ -399,7 +502,6 @@ export const PrayerAndAdminView: React.FC<Props> = ({
             </button>
           </form>
 
-          {/* Prayer Wall Feed */}
           <div className="lg:col-span-7 space-y-4">
             {publicPrayers.map((entry) => {
               const alreadyPrayed = Boolean(prayedIds[entry.id]);
@@ -452,7 +554,6 @@ export const PrayerAndAdminView: React.FC<Props> = ({
           </div>
         </div>
       ) : !isUnlocked ? (
-        /* Media Admin PIN Gate */
         <form
           onSubmit={handleUnlock}
           className="max-w-md rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-6 space-y-4"
@@ -505,7 +606,6 @@ export const PrayerAndAdminView: React.FC<Props> = ({
           </button>
         </form>
       ) : (
-        /* Unlocked Media Admin Desk */
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-4 sm:p-5">
             <div>
@@ -526,16 +626,151 @@ export const PrayerAndAdminView: React.FC<Props> = ({
             </button>
           </div>
 
+          {/* Media Gallery Manager */}
+          <div className="rounded-2xl border border-[#D4A72C]/45 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className="text-base font-bold text-[#102542] dark:text-slate-100 flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-[#D4A72C]" />
+                <span>{t.adminGalleryTitle}</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => {
+                  onResetGallery();
+                  flashFeedback(t.savedToast);
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t.adminResetGallery}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <input
+                type="text"
+                maxLength={80}
+                value={galTitle}
+                onChange={(e) => setGalTitle(e.target.value)}
+                placeholder="Photo title (e.g. Choir Uniform)"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <input
+                type="text"
+                maxLength={80}
+                value={galCongregation}
+                onChange={(e) => setGalCongregation(e.target.value)}
+                placeholder="Congregation / Post"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <input
+                type="text"
+                maxLength={140}
+                value={galCaption}
+                onChange={(e) => setGalCaption(e.target.value)}
+                placeholder="Short caption"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <label className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#D4A72C] text-[#102542] text-xs font-bold cursor-pointer hover:bg-[#e0b43b]">
+                <Upload className="w-4 h-4 shrink-0" />
+                <span className="truncate">{t.adminUploadGalleryPhoto}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleUploadNewGalleryPhoto(e)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+              {gallery.map((photo) => (
+                <div
+                  key={photo.id}
+                  className="rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5] dark:bg-[#091322] overflow-hidden flex flex-col justify-between"
+                >
+                  <div className="relative h-32 bg-[#0D1A2B]">
+                    <img
+                      src={photo.imageUrl}
+                      alt={photo.title}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="p-3 space-y-2">
+                    <p className="text-xs font-bold text-[#102542] dark:text-slate-100 truncate">
+                      {photo.title}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {photo.congregation}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSetHeroGalleryPhoto(photo.id);
+                          flashFeedback(t.savedToast);
+                        }}
+                        className={`inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold ${
+                          photo.isHero
+                            ? 'bg-[#102542] text-[#E5B942] dark:bg-[#D4A72C] dark:text-[#102542]'
+                            : 'border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-slate-200'
+                        }`}
+                      >
+                        <Star className="w-3 h-3" />
+                        <span>{photo.isHero ? t.adminActiveHero : t.adminSetHeroBtn}</span>
+                      </button>
+
+                      <label className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg border border-[#E6E1D8] dark:border-slate-700 text-[11px] font-semibold text-[#102542] dark:text-slate-200 cursor-pointer hover:bg-white dark:hover:bg-slate-800">
+                        <Upload className="w-3 h-3" />
+                        <span>{t.adminReplacePhotoBtn}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleReplacePhoto(photo.id, e)}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {gallery.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteGalleryPhoto(photo.id)}
+                          aria-label={`${t.deleteBtn} ${photo.title}`}
+                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 ml-auto"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Add Schedule Event */}
+            {/* Add or Edit Schedule Event */}
             <form
-              onSubmit={(e) => void handleCreateEvent(e)}
+              onSubmit={(e) => void handleSaveEvent(e)}
               className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"
             >
-              <h4 className="text-base font-bold text-[#102542] dark:text-slate-100 flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#D4A72C]" />
-                <span>{t.adminAddEvent}</span>
-              </h4>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-base font-bold text-[#102542] dark:text-slate-100 flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[#D4A72C]" />
+                  <span>{editingEventId ? t.adminEditEvent : t.adminAddEvent}</span>
+                </h4>
+                {editingEventId ? (
+                  <button
+                    type="button"
+                    onClick={resetEventForm}
+                    className="text-xs font-semibold text-slate-500 hover:text-[#102542] dark:hover:text-white"
+                  >
+                    {t.adminCancelEdit}
+                  </button>
+                ) : null}
+              </div>
+
               <input
                 type="text"
                 required
@@ -553,13 +788,31 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                 placeholder="Musoro wechirongwa (ChiShona)"
                 className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
               />
+              <input
+                type="text"
+                required
+                list="admin-evt-congregation-list"
+                maxLength={120}
+                value={evtCongregation}
+                onChange={(e) => setEvtCongregation(e.target.value)}
+                placeholder={t.congregationLabel}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+              />
+              <datalist id="admin-evt-congregation-list">
+                {CONGREGATION_PRESETS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+
               <div className="grid grid-cols-2 gap-2.5">
                 <select
                   value={evtCategory}
                   onChange={(e) => setEvtCategory(e.target.value as EventCategory)}
                   className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
                 >
-                  <option value="pungwe">Pungwe</option>
+                  <option value="annual_seminar">Annual Seminar</option>
+                  <option value="main_conference">Main International Conference</option>
+                  <option value="all_night">All Night Prayer</option>
                   <option value="prayer_rally">Prayer Rally</option>
                   <option value="sunday_ministration">Sunday Ministration</option>
                   <option value="crusade">Crusade</option>
@@ -611,10 +864,9 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                 type="submit"
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold"
               >
-                {t.adminAddEvent}
+                {editingEventId ? t.adminUpdateEvent : t.adminAddEvent}
               </button>
 
-              {/* Current Events List */}
               <div className="pt-3 border-t border-[#EFECE6] dark:border-slate-800 space-y-2 max-h-56 overflow-y-auto">
                 {events.map((ev) => (
                   <div
@@ -625,15 +877,27 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                       <span className="font-semibold text-[#102542] dark:text-slate-100">
                         {ev.title}
                       </span>{' '}
-                      <span className="text-slate-500 font-mono-tabular">({ev.dateIso})</span>
+                      <span className="text-slate-500">· {ev.congregation} ·</span>{' '}
+                      <span className="text-slate-500 font-mono-tabular">{ev.dateIso}</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void onDeleteEvent(ev.id)}
-                      className="min-h-[36px] px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditingEvent(ev)}
+                        aria-label={`${t.editBtn} ${ev.title}`}
+                        className="min-h-[36px] px-2.5 rounded-lg text-[#102542] dark:text-[#E5B942] hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteEvent(ev.id)}
+                        aria-label={`${t.deleteBtn} ${ev.title}`}
+                        className="min-h-[36px] px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -700,14 +964,34 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                 placeholder="Vocal & instrumentalist notes"
                 className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
               />
-              <input
-                type="url"
-                maxLength={300}
-                value={songMediaUrl}
-                onChange={(e) => setSongMediaUrl(e.target.value)}
-                placeholder="YouTube or audio preview link (https://...)"
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
-              />
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {t.adminVideoLinkLabel}
+                </label>
+                <input
+                  type="url"
+                  maxLength={300}
+                  value={songMediaUrl}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSongMediaUrl(val);
+                    setSongMediaWarning(
+                      val.trim() && isHeavyRawVideoUrl(val) ? t.adminVideoRawWarning : '',
+                    );
+                  }}
+                  placeholder="https://youtube.com/watch?v=... or https://facebook.com/..."
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+                {songMediaWarning ? (
+                  <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    {songMediaWarning}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t.adminVideoLinkHint}
+                  </p>
+                )}
+              </div>
               <textarea
                 rows={4}
                 required
@@ -790,6 +1074,19 @@ export const PrayerAndAdminView: React.FC<Props> = ({
                   maxLength={300}
                   value={facebookUrl}
                   onChange={(e) => setFacebookUrl(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  TikTok Profile URL
+                </label>
+                <input
+                  type="url"
+                  maxLength={300}
+                  value={tiktokUrl}
+                  onChange={(e) => setTiktokUrl(e.target.value)}
+                  placeholder="https://www.tiktok.com/@..."
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100"
                 />
               </div>

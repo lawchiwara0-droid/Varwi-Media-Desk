@@ -1,14 +1,47 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Sparkles } from 'lucide-react';
+import { Check, Download, Image as ImageIcon, Save, Sparkles, Upload } from 'lucide-react';
+import { DEFAULT_FLYER_PRESETS } from '../data/seedData';
 import type { Dictionary } from '../i18n';
-import type { FlyerTemplateId, Language } from '../types';
+import {
+  CONGREGATION_PRESETS,
+  type FlyerPreset,
+  type FlyerTemplateId,
+  type GalleryPhoto,
+  type Language,
+  type MinistryEvent,
+} from '../types';
+import { compressImageFile } from '../utils/imageUpload';
 
 interface Props {
   lang: Language;
   t: Dictionary;
+  gallery: GalleryPhoto[];
+  initialPhotoUrl?: string | null;
+  initialEvent?: MinistryEvent | null;
 }
 
 type AspectPreset = 'status' | 'square';
+
+const FLYER_PRESETS_KEY = 'varwi_v1_flyer_presets';
+
+function loadFlyerPresets(): FlyerPreset[] {
+  try {
+    const raw = localStorage.getItem(FLYER_PRESETS_KEY);
+    if (!raw) return DEFAULT_FLYER_PRESETS;
+    const parsed = JSON.parse(raw) as FlyerPreset[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_FLYER_PRESETS;
+    const byId = new Map(parsed.map((p) => [p.id, p]));
+    const merged: FlyerPreset[] = DEFAULT_FLYER_PRESETS.map((def) => byId.get(def.id) ?? def);
+    for (const item of parsed) {
+      if (!DEFAULT_FLYER_PRESETS.some((def) => def.id === item.id)) {
+        merged.push(item);
+      }
+    }
+    return merged;
+  } catch {
+    return DEFAULT_FLYER_PRESETS;
+  }
+}
 
 function wrapLines(
   ctx: CanvasRenderingContext2D,
@@ -40,28 +73,94 @@ function wrapLines(
   return lines;
 }
 
-export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
+export const FlyerMakerView: React.FC<Props> = ({
+  lang,
+  t,
+  gallery,
+  initialPhotoUrl,
+  initialEvent,
+}) => {
+  const [presets, setPresets] = useState<FlyerPreset[]>(loadFlyerPresets);
+  const [activePresetId, setActivePresetId] = useState<string>(presets[0]?.id ?? 'annual_seminar');
+  const [presetName, setPresetName] = useState<string>(
+    lang === 'sn'
+      ? presets[0]?.labelSn || 'Semina yeGore'
+      : presets[0]?.labelEn || 'Annual Seminar',
+  );
+  const [bannerTag, setBannerTag] = useState('REFORMED CHURCH IN ZIMBABWE (RCZ) · MEDIA DEPT');
   const [title, setTitle] = useState(
-    lang === 'sn' ? 'Munamato wa05:00 Mangwanani' : '05:00 AM Prayer Watch',
+    presets[0]?.title || 'Annual Seminar (Varwi Vokunyengetera International)',
   );
-  const [message, setMessage] = useState(
-    lang === 'sn'
-      ? '“Kumbirai, muchapiwa; tsvagai, muchawana; gogodzai, muchazarurirwa.” — Mateo 7:7\nBatana nesu mangwanani ano mukunyengetera.'
-      : '“Ask and it will be given to you; seek and you will find; knock and the door will be opened to you.” — Matthew 7:7\nJoin the global altar in unity.',
+  const [congregation, setCongregation] = useState(
+    presets[0]?.congregation || 'Harare Central & National Delegates',
   );
-  const [dateVenue, setDateVenue] = useState(
-    lang === 'sn'
-      ? 'Mangwanani Oga Oga · 05:00 - 06:00 CAT · Online & Sanctuary'
-      : 'Daily Morning Watch · 05:00 - 06:00 CAT · Online & Sanctuary',
+  const [message, setMessage] = useState(presets[0]?.message || '');
+  const [dateVenue, setDateVenue] = useState(presets[0]?.dateVenue || '');
+  const [template, setTemplate] = useState<FlyerTemplateId>(
+    presets[0]?.template || 'royal_navy',
   );
-  const [template, setTemplate] = useState<FlyerTemplateId>('royal_navy');
   const [aspect, setAspect] = useState<AspectPreset>('status');
+  const heroOrFirstPhoto =
+    gallery.find((g) => g.isHero)?.imageUrl || gallery[0]?.imageUrl || '';
+  const [usePhotoBg, setUsePhotoBg] = useState<boolean>(Boolean(initialPhotoUrl));
+  const [selectedPhotoUrl, setSelectedPhotoUrl] = useState<string>(
+    initialPhotoUrl || heroOrFirstPhoto,
+  );
+  const [loadedBgImg, setLoadedBgImg] = useState<HTMLImageElement | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [presetSaved, setPresetSaved] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const width = 1080;
   const height = aspect === 'status' ? 1920 : 1080;
+
+  useEffect(() => {
+    if (initialPhotoUrl) {
+      setUsePhotoBg(true);
+      setSelectedPhotoUrl(initialPhotoUrl);
+    }
+  }, [initialPhotoUrl]);
+
+  useEffect(() => {
+    if (!initialEvent) return;
+    setTitle(lang === 'sn' ? initialEvent.titleShona : initialEvent.title);
+    setCongregation(initialEvent.congregation);
+    setMessage(lang === 'sn' ? initialEvent.descriptionShona : initialEvent.description);
+    setDateVenue(`${initialEvent.dateIso} · ${initialEvent.timeLabel} · ${initialEvent.venue}`);
+    if (initialEvent.category === 'annual_seminar' || initialEvent.category === 'main_conference') {
+      setActivePresetId(initialEvent.category);
+      const matchingPreset = presets.find((p) => p.id === initialEvent.category);
+      if (matchingPreset) {
+        setPresetName(lang === 'sn' ? matchingPreset.labelSn : matchingPreset.labelEn);
+      }
+    }
+    if (initialEvent.imageUrl) {
+      setSelectedPhotoUrl(initialEvent.imageUrl);
+      setUsePhotoBg(true);
+    }
+  }, [initialEvent, lang, presets]);
+
+  useEffect(() => {
+    if (!usePhotoBg || !selectedPhotoUrl) {
+      setLoadedBgImg(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!cancelled) setLoadedBgImg(img);
+    };
+    img.onerror = () => {
+      if (!cancelled) setLoadedBgImg(null);
+    };
+    img.src = selectedPhotoUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [usePhotoBg, selectedPhotoUrl]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -72,8 +171,25 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
     canvas.width = width;
     canvas.height = height;
 
-    // 1. Background by Template
-    if (template === 'royal_navy') {
+    const showingPhoto = usePhotoBg && loadedBgImg !== null;
+
+    if (showingPhoto && loadedBgImg) {
+      // Draw cover-fitted background photo
+      const scale = Math.max(width / loadedBgImg.width, height / loadedBgImg.height);
+      const drawW = loadedBgImg.width * scale;
+      const drawH = loadedBgImg.height * scale;
+      const drawX = (width - drawW) / 2;
+      const drawY = (height - drawH) / 2;
+      ctx.drawImage(loadedBgImg, drawX, drawY, drawW, drawH);
+
+      // Dark royal navy gradient overlay for crisp white & gold scripture legibility
+      const overlay = ctx.createLinearGradient(0, 0, 0, height);
+      overlay.addColorStop(0, 'rgba(8, 20, 38, 0.84)');
+      overlay.addColorStop(0.45, 'rgba(16, 37, 66, 0.72)');
+      overlay.addColorStop(1, 'rgba(8, 20, 38, 0.92)');
+      ctx.fillStyle = overlay;
+      ctx.fillRect(0, 0, width, height);
+    } else if (template === 'royal_navy') {
       const grad = ctx.createLinearGradient(0, 0, width, height);
       grad.addColorStop(0, '#0B1A30');
       grad.addColorStop(0.55, '#102542');
@@ -81,7 +197,6 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle warm golden glow in upper center
       const rad = ctx.createRadialGradient(
         width / 2,
         height * 0.24,
@@ -107,11 +222,11 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
       ctx.fillRect(0, 0, width, height);
     }
 
-    const isLight = template === 'clean_poster';
+    const isLight = !showingPhoto && template === 'clean_poster';
     const primaryInk = isLight ? '#102542' : '#FFFFFF';
     const accentInk = isLight ? '#A87D14' : '#E8C052';
-    const bodyInk = isLight ? '#2B3D55' : '#E7EDF6';
-    const frameStroke = isLight ? 'rgba(16, 37, 66, 0.2)' : 'rgba(212, 167, 44, 0.45)';
+    const bodyInk = isLight ? '#2B3D55' : '#F3F6FA';
+    const frameStroke = isLight ? 'rgba(16, 37, 66, 0.2)' : 'rgba(212, 167, 44, 0.55)';
 
     // Outer liturgical border frame
     const pad = 54;
@@ -119,56 +234,65 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
     ctx.lineWidth = 3;
     ctx.strokeRect(pad, pad, width - pad * 2, height - pad * 2);
 
-    ctx.strokeStyle = isLight ? 'rgba(212, 167, 44, 0.55)' : 'rgba(255, 255, 255, 0.16)';
+    ctx.strokeStyle = isLight ? 'rgba(212, 167, 44, 0.55)' : 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(pad + 14, pad + 14, width - (pad + 14) * 2, height - (pad + 14) * 2);
 
     // Emblem at top center
-    const emblemY = aspect === 'status' ? 235 : 145;
+    const emblemY = aspect === 'status' ? 220 : 138;
     ctx.strokeStyle = accentInk;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(width / 2, emblemY, 44, 0, Math.PI * 2);
+    ctx.arc(width / 2, emblemY, 42, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Cross inside emblem
     ctx.fillStyle = accentInk;
-    ctx.fillRect(width / 2 - 4, emblemY - 26, 8, 52);
-    ctx.fillRect(width / 2 - 18, emblemY - 10, 36, 8);
+    ctx.fillRect(width / 2 - 4, emblemY - 25, 8, 50);
+    ctx.fillRect(width / 2 - 17, emblemY - 9, 34, 8);
 
-    // Ministry Header Eyebrow
+    // Ministry Header Eyebrow & Editable Banner Tag
     ctx.textAlign = 'center';
     ctx.fillStyle = accentInk;
     ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(
-      'VARWI VOKUNYENGETERA INTERNATIONAL',
-      width / 2,
-      emblemY + 96,
-    );
+    ctx.fillText('VARWI VOKUNYENGETERA INTERNATIONAL', width / 2, emblemY + 92);
 
-    ctx.fillStyle = isLight ? '#4A5D75' : 'rgba(255,255,255,0.75)';
+    ctx.fillStyle = isLight ? '#4A5D75' : 'rgba(255,255,255,0.85)';
     ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(
-      'PRAISE & WORSHIP MEDIA DEPARTMENT',
+      (bannerTag || 'REFORMED CHURCH IN ZIMBABWE (RCZ) · MEDIA DEPT').toUpperCase(),
       width / 2,
-      emblemY + 132,
+      emblemY + 128,
     );
+
+    if (congregation.trim()) {
+      ctx.fillStyle = accentInk;
+      ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(
+        `${lang === 'sn' ? 'Ungano / Dunhu' : 'Host Congregation'}: ${congregation.trim()}`,
+        width / 2,
+        emblemY + 166,
+      );
+    }
 
     // Divider line
     ctx.strokeStyle = accentInk;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(width / 2 - 110, emblemY + 166);
-    ctx.lineTo(width / 2 + 110, emblemY + 166);
+    ctx.moveTo(width / 2 - 110, emblemY + 192);
+    ctx.lineTo(width / 2 + 110, emblemY + 192);
     ctx.stroke();
 
     // Headline Title
     const contentWidth = width - 200;
     ctx.fillStyle = primaryInk;
-    const titleFontSize = aspect === 'status' ? 76 : 62;
+    const titleFontSize = aspect === 'status' ? 74 : 60;
     ctx.font = `700 ${titleFontSize}px "Playfair Display", Georgia, serif`;
+    if (showingPhoto) {
+      ctx.shadowColor = 'rgba(5, 12, 24, 0.75)';
+      ctx.shadowBlur = 14;
+    }
     const titleLines = wrapLines(ctx, title || 'Ministry Alert', contentWidth);
-    let cursorY = emblemY + (aspect === 'status' ? 265 : 230);
+    let cursorY = emblemY + (aspect === 'status' ? 285 : 246);
 
     for (const line of titleLines.slice(0, 4)) {
       ctx.fillText(line, width / 2, cursorY);
@@ -176,29 +300,33 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
     }
 
     // Message / Scripture Body
-    cursorY += aspect === 'status' ? 42 : 24;
+    cursorY += aspect === 'status' ? 38 : 20;
     ctx.fillStyle = bodyInk;
     const bodyFontSize = aspect === 'status' ? 38 : 32;
     ctx.font = `400 ${bodyFontSize}px "Plus Jakarta Sans", sans-serif`;
     const msgLines = wrapLines(ctx, message || '', contentWidth - 20);
 
-    for (const line of msgLines.slice(0, aspect === 'status' ? 11 : 6)) {
+    for (const line of msgLines.slice(0, aspect === 'status' ? 10 : 5)) {
       if (line === '') {
         cursorY += bodyFontSize * 0.7;
         continue;
       }
       ctx.fillText(line, width / 2, cursorY);
-      cursorY += bodyFontSize * 1.45;
+      cursorY += bodyFontSize * 1.44;
     }
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'transparent';
 
     // Bottom Date & Venue Banner Box
-    const footerBoxY = height - (aspect === 'status' ? 320 : 210);
+    const footerBoxY = height - (aspect === 'status' ? 316 : 208);
     ctx.fillStyle =
-      template === 'dawn_worship'
-        ? 'rgba(16, 37, 66, 0.88)'
-        : isLight
-          ? '#102542'
-          : 'rgba(255, 255, 255, 0.10)';
+      showingPhoto
+        ? 'rgba(9, 21, 38, 0.85)'
+        : template === 'dawn_worship'
+          ? 'rgba(16, 37, 66, 0.88)'
+          : isLight
+            ? '#102542'
+            : 'rgba(255, 255, 255, 0.12)';
     const boxW = width - 190;
     const boxH = 114;
     const boxX = (width - boxW) / 2;
@@ -206,7 +334,13 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
     ctx.roundRect(boxX, footerBoxY, boxW, boxH, 20);
     ctx.fill();
 
-    ctx.fillStyle = template === 'dawn_worship' || isLight ? '#F8E39A' : '#FFFFFF';
+    if (showingPhoto) {
+      ctx.strokeStyle = 'rgba(212, 167, 44, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = showingPhoto || template === 'dawn_worship' || isLight ? '#F8E39A' : '#FFFFFF';
     ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
     const venueLines = wrapLines(ctx, dateVenue || '', boxW - 48);
     if (venueLines.length === 1) {
@@ -218,18 +352,31 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
 
     // Bottom Signature
     ctx.fillStyle =
-      template === 'dawn_worship'
+      !showingPhoto && template === 'dawn_worship'
         ? '#102542'
         : isLight
           ? '#475569'
-          : 'rgba(255,255,255,0.72)';
-    ctx.font = '500 21px "Plus Jakarta Sans", sans-serif';
+          : 'rgba(255,255,255,0.82)';
+    ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(
-      'Varwi Vokunyengetera International · Praise & Worship Media Hub',
+      'Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera Media Hub',
       width / 2,
       height - 88,
     );
-  }, [title, message, dateVenue, template, aspect, width, height]);
+  }, [
+    title,
+    bannerTag,
+    congregation,
+    message,
+    dateVenue,
+    template,
+    aspect,
+    width,
+    height,
+    lang,
+    usePhotoBg,
+    loadedBgImg,
+  ]);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
@@ -252,34 +399,49 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
     }
   };
 
-  const applyPreset = (preset: 'watch' | 'pungwe' | 'scripture') => {
-    if (preset === 'watch') {
-      setTitle(lang === 'sn' ? 'Munamato wa05:00 Mangwanani' : '05:00 AM Prayer Watch');
-      setMessage(
-        lang === 'sn'
-          ? '“Ngatirambe tichinyengetera tisinganeti.”\nBatana nesu mangwanani ano mukurumbidza nekuteterera.'
-          : '“Pray without ceasing.” — 1 Thessalonians 5:17\nJoin our global morning altar of prayer and praise.',
-      );
-      setDateVenue('Daily · 05:00 - 06:00 CAT · Online & Sanctuary');
-      setTemplate('dawn_worship');
-    } else if (preset === 'pungwe') {
-      setTitle(lang === 'sn' ? 'Chiziviso chePungwe yeHusiku' : 'All-Night Pungwe Alert');
-      setMessage(
-        lang === 'sn'
-          ? 'Husiku hwose hwekunyengetera, kurumbidza, nekunamata Mwari takabatana.\nUya nemhuri yose!'
-          : 'A sacred night of prophetic worship, intercession, and Word proclamation.\nCome expectant!',
-      );
-      setDateVenue('Friday · 21:00 - 05:00 CAT · Harare Sanctuary');
-      setTemplate('royal_navy');
-    } else {
-      setTitle(lang === 'sn' ? 'Ndima yeZuva' : 'Daily Scripture');
-      setMessage(
-        lang === 'sn'
-          ? '“Jehovha ndiye simba rangu nenhovo yangu; mwoyo wangu wakavimba naye.” — Mapisarema 28:7'
-          : '“The Lord is my strength and my shield; in Him my heart trusts, and I am helped.” — Psalm 28:7',
-      );
-      setDateVenue('Varwi Vokunyengetera International · Word & Worship');
-      setTemplate('clean_poster');
+  const applyPreset = (preset: FlyerPreset) => {
+    setActivePresetId(preset.id);
+    setPresetName(lang === 'sn' ? preset.labelSn : preset.labelEn);
+    setTitle(preset.title);
+    setCongregation(preset.congregation);
+    setMessage(preset.message);
+    setDateVenue(preset.dateVenue);
+    setTemplate(preset.template);
+  };
+
+  const handleSavePreset = () => {
+    const next = presets.map((p) => {
+      if (p.id !== activePresetId) return p;
+      return {
+        ...p,
+        labelEn: lang === 'en' ? presetName.trim() || p.labelEn : p.labelEn,
+        labelSn: lang === 'sn' ? presetName.trim() || p.labelSn : p.labelSn,
+        title,
+        congregation,
+        message,
+        dateVenue,
+        template,
+      };
+    });
+    setPresets(next);
+    try {
+      localStorage.setItem(FLYER_PRESETS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+    setPresetSaved(true);
+    window.setTimeout(() => setPresetSaved(false), 2200);
+  };
+
+  const handleCustomPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 1280, 0.85);
+      setSelectedPhotoUrl(compressed);
+      setUsePhotoBg(true);
+    } finally {
+      e.target.value = '';
     }
   };
 
@@ -294,37 +456,72 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
         </p>
       </div>
 
-      {/* Quick 10-Second Presets */}
+      {/* Editable Quick Presets */}
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => applyPreset('watch')}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-semibold text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-[#D4A72C]" />
-          <span>{t.quickPresetWatch}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => applyPreset('pungwe')}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-semibold text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-[#D4A72C]" />
-          <span>{t.quickPresetPungwe}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => applyPreset('scripture')}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-xs font-semibold text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-[#D4A72C]" />
-          <span>{t.quickPresetScripture}</span>
-        </button>
+        {presets.map((preset) => {
+          const isActive = preset.id === activePresetId;
+          const isFlagship = preset.id === 'annual_seminar' || preset.id === 'main_conference';
+          const label = lang === 'sn' ? preset.labelSn : preset.labelEn;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => applyPreset(preset)}
+              className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                isActive
+                  ? 'bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542]'
+                  : isFlagship
+                    ? 'border border-[#D4A72C]/70 bg-white dark:bg-[#102038] text-[#102542] dark:text-[#E5B942] hover:bg-[#D4A72C]/10'
+                    : 'border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#D4A72C]" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Controls Column */}
-        <div className="lg:col-span-6 rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-5">
+        <div className="lg:col-span-6 rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="preset-name-input"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.renamePresetLabel}
+              </label>
+              <input
+                id="preset-name-input"
+                type="text"
+                maxLength={40}
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={handleSavePreset}
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                {presetSaved ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{t.presetSavedToast}</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>{t.savePresetBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
           <div>
             <label
               htmlFor="flyer-title"
@@ -341,6 +538,49 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
               placeholder={t.flyerTitlePlaceholder}
               className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="flyer-congregation"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.congregationLabel}
+              </label>
+              <input
+                id="flyer-congregation"
+                type="text"
+                list="flyer-congregation-list"
+                maxLength={80}
+                value={congregation}
+                onChange={(e) => setCongregation(e.target.value)}
+                placeholder={t.congregationPlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+              <datalist id="flyer-congregation-list">
+                {CONGREGATION_PRESETS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label
+                htmlFor="flyer-banner-tag"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.flyerBannerTagLabel}
+              </label>
+              <input
+                id="flyer-banner-tag"
+                type="text"
+                maxLength={60}
+                value={bannerTag}
+                onChange={(e) => setBannerTag(e.target.value)}
+                placeholder={t.flyerBannerTagPlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              />
+            </div>
           </div>
 
           <div>
@@ -379,12 +619,13 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
             />
           </div>
 
-          {/* Template Picker */}
-          <div>
-            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+          {/* Template & Team Photo Background Picker */}
+          <div className="space-y-3">
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               {t.flyerTemplateLabel}
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+
+            <div className="grid grid-cols-2 gap-2">
               {(
                 [
                   { id: 'royal_navy', label: t.templateRoyalNavy },
@@ -392,12 +633,15 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
                   { id: 'clean_poster', label: t.templateCleanPoster },
                 ] as const
               ).map((item) => {
-                const active = template === item.id;
+                const active = !usePhotoBg && template === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setTemplate(item.id)}
+                    onClick={() => {
+                      setUsePhotoBg(false);
+                      setTemplate(item.id);
+                    }}
                     className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542]'
@@ -408,6 +652,98 @@ export const FlyerMakerView: React.FC<Props> = ({ lang, t }) => {
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                aria-pressed={usePhotoBg}
+                onClick={() => {
+                  if (!selectedPhotoUrl && heroOrFirstPhoto) {
+                    setSelectedPhotoUrl(heroOrFirstPhoto);
+                  }
+                  setUsePhotoBg(true);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                  usePhotoBg
+                    ? 'bg-[#102542] text-[#E5B942] dark:bg-[#D4A72C] dark:text-[#102542]'
+                    : 'border border-[#D4A72C]/55 text-[#102542] dark:text-[#E5B942] hover:bg-[#D4A72C]/10'
+                }`}
+              >
+                <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.flyerUsePhotoBg}</span>
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-[#D4A72C]/45 bg-[#FAF8F5] dark:bg-[#091322] p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {t.flyerSelectPhoto}
+                </p>
+
+                <input
+                  ref={uploadInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleCustomPhotoUpload(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => uploadInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#D4A72C]/60 bg-white dark:bg-[#102038] text-xs font-semibold text-[#102542] dark:text-[#E5B942] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{t.flyerUploadCustomPhoto}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                {selectedPhotoUrl &&
+                !gallery.some((photo) => photo.imageUrl === selectedPhotoUrl) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUsePhotoBg(true);
+                    }}
+                    className={`relative h-14 overflow-hidden rounded-lg border-2 transition-all ${
+                      usePhotoBg
+                        ? 'border-[#D4A72C]'
+                        : 'border-transparent opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={selectedPhotoUrl}
+                      alt="Custom background"
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ) : null}
+
+                {gallery.map((photo) => {
+                  const selected = usePhotoBg && selectedPhotoUrl === photo.imageUrl;
+                  return (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPhotoUrl(photo.imageUrl);
+                        setUsePhotoBg(true);
+                      }}
+                      className={`relative h-14 overflow-hidden rounded-lg border-2 transition-all ${
+                        selected
+                          ? 'border-[#D4A72C]'
+                          : 'border-transparent opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={photo.imageUrl}
+                        alt={photo.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

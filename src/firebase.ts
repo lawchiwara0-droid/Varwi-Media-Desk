@@ -25,11 +25,15 @@ import {
   where,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import type {
-  MinistryEvent,
-  MinistrySettings,
-  PrayerEntry,
-  WorshipSong,
+import {
+  MEMBER_ROLES,
+  type EventCategory,
+  type MemberProfile,
+  type MemberRole,
+  type MinistryEvent,
+  type MinistrySettings,
+  type PrayerEntry,
+  type WorshipSong,
 } from './types';
 
 const app = initializeApp(firebaseConfig);
@@ -114,7 +118,6 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
-// Sanitize & clamp string fields to match firebase-blueprint.json bounds
 function clampStr(val: string, max: number, fallback = ''): string {
   const clean = (val || fallback).trim();
   return clean.slice(0, max);
@@ -125,7 +128,27 @@ function makeDocId(prefix: string): string {
   return `${prefix}-${Date.now()}-${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-// --- One-time public & admin reads (quota-efficient) ---
+function normalizeEventCategory(raw: unknown): EventCategory {
+  if (
+    raw === 'annual_seminar' ||
+    raw === 'main_conference' ||
+    raw === 'prayer_rally' ||
+    raw === 'crusade' ||
+    raw === 'sunday_ministration'
+  ) {
+    return raw;
+  }
+  return 'all_night';
+}
+
+function normalizeRole(raw: unknown): MemberRole {
+  if (typeof raw === 'string' && (MEMBER_ROLES as readonly string[]).includes(raw)) {
+    return raw as MemberRole;
+  }
+  return 'Vocalist';
+}
+
+// --- One-time public & admin reads ---
 export async function fetchPublicEvents(): Promise<MinistryEvent[]> {
   try {
     const q = query(
@@ -140,7 +163,8 @@ export async function fetchPublicEvents(): Promise<MinistryEvent[]> {
         id: d.id,
         title: String(data.title || ''),
         titleShona: String(data.titleShona || ''),
-        category: data.category || 'prayer_rally',
+        category: normalizeEventCategory(data.category),
+        congregation: String(data.congregation || 'Harare Central'),
         dateIso: String(data.dateIso || '2026-12-20'),
         timeLabel: String(data.timeLabel || ''),
         venue: String(data.venue || ''),
@@ -215,6 +239,28 @@ export async function fetchPublicPrayers(): Promise<PrayerEntry[]> {
   }
 }
 
+export async function fetchCloudMembers(): Promise<MemberProfile[]> {
+  if (!auth.currentUser) return [];
+  try {
+    const q = query(collection(db, 'members'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        fullName: String(data.fullName || ''),
+        congregation: String(data.congregation || 'Harare'),
+        role: normalizeRole(data.role),
+        phone: String(data.phone || ''),
+        isActive: Boolean(data.isActive),
+        authorId: String(data.authorId || ''),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchMinistrySettings(): Promise<MinistrySettings | null> {
   try {
     const snap = await getDoc(doc(db, 'settings', 'ministry'));
@@ -224,6 +270,7 @@ export async function fetchMinistrySettings(): Promise<MinistrySettings | null> 
       whatsappChannelUrl: String(data.whatsappChannelUrl || ''),
       youtubeUrl: String(data.youtubeUrl || ''),
       facebookUrl: String(data.facebookUrl || ''),
+      tiktokUrl: String(data.tiktokUrl || ''),
     };
   } catch (error) {
     console.warn('Settings fetch fallback to defaults:', error);
@@ -242,7 +289,8 @@ export async function createCloudEvent(
   const payload = {
     title: clampStr(input.title, 140, 'Ministry Gathering'),
     titleShona: clampStr(input.titleShona || input.title, 140, 'Chirongwa'),
-    category: input.category,
+    category: normalizeEventCategory(input.category),
+    congregation: clampStr(input.congregation, 120, 'Harare Central'),
     dateIso: /^\d{4}-\d{2}-\d{2}$/.test(input.dateIso) ? input.dateIso : '2026-12-20',
     timeLabel: clampStr(input.timeLabel, 64, '18:00 CAT'),
     venue: clampStr(input.venue, 160, 'Sanctuary & Online'),
@@ -257,11 +305,37 @@ export async function createCloudEvent(
     await setDoc(doc(db, 'events', id), payload);
     return {
       ...input,
+      category: payload.category,
+      congregation: payload.congregation,
       id,
       authorId: uid,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCloudEvent(
+  eventId: string,
+  input: Omit<MinistryEvent, 'id' | 'authorId'>,
+): Promise<void> {
+  const path = `events/${eventId}`;
+  try {
+    await updateDoc(doc(db, 'events', eventId), {
+      title: clampStr(input.title, 140, 'Ministry Gathering'),
+      titleShona: clampStr(input.titleShona || input.title, 140, 'Chirongwa'),
+      category: normalizeEventCategory(input.category),
+      congregation: clampStr(input.congregation, 120, 'Harare Central'),
+      dateIso: /^\d{4}-\d{2}-\d{2}$/.test(input.dateIso) ? input.dateIso : '2026-12-20',
+      timeLabel: clampStr(input.timeLabel, 64, '18:00 CAT'),
+      venue: clampStr(input.venue, 160, 'Sanctuary & Online'),
+      description: clampStr(input.description, 800, 'Praise and prayer gathering.'),
+      descriptionShona: clampStr(input.descriptionShona || input.description, 800, 'Musangano wekunyengetera.'),
+      isPublished: input.isPublished,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -311,6 +385,64 @@ export async function deleteCloudSong(songId: string): Promise<void> {
   const path = `songs/${songId}`;
   try {
     await deleteDoc(doc(db, 'songs', songId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createCloudMember(
+  input: Omit<MemberProfile, 'id' | 'authorId'>,
+): Promise<MemberProfile> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Authentication required');
+  const id = makeDocId('mem');
+  const path = `members/${id}`;
+  const payload = {
+    fullName: clampStr(input.fullName, 120, 'Team Member'),
+    congregation: clampStr(input.congregation, 120, 'Harare'),
+    role: normalizeRole(input.role),
+    phone: clampStr(input.phone, 32, '+2630000000'),
+    isActive: Boolean(input.isActive),
+    authorId: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'members', id), payload);
+    return {
+      ...input,
+      role: payload.role,
+      id,
+      authorId: uid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCloudMember(
+  memberId: string,
+  input: Omit<MemberProfile, 'id' | 'authorId'>,
+): Promise<void> {
+  const path = `members/${memberId}`;
+  try {
+    await updateDoc(doc(db, 'members', memberId), {
+      fullName: clampStr(input.fullName, 120, 'Team Member'),
+      congregation: clampStr(input.congregation, 120, 'Harare'),
+      role: normalizeRole(input.role),
+      phone: clampStr(input.phone, 32, '+2630000000'),
+      isActive: Boolean(input.isActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCloudMember(memberId: string): Promise<void> {
+  const path = `members/${memberId}`;
+  try {
+    await deleteDoc(doc(db, 'members', memberId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -390,6 +522,7 @@ export async function saveCloudMinistrySettings(settings: MinistrySettings): Pro
         whatsappChannelUrl: clampStr(settings.whatsappChannelUrl, 300, ''),
         youtubeUrl: clampStr(settings.youtubeUrl, 300, ''),
         facebookUrl: clampStr(settings.facebookUrl, 300, ''),
+        tiktokUrl: clampStr(settings.tiktokUrl, 300, ''),
         updatedBy: uid,
         updatedAt: serverTimestamp(),
       },

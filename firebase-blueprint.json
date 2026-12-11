@@ -2,7 +2,7 @@
   "entities": {
     "Event": {
       "title": "MinistryEvent",
-      "description": "Upcoming prayer rally, Pungwe all-night prayer, crusade, or Sunday ministration schedule item.",
+      "description": "Upcoming prayer rally, All Night prayer, crusade, or Sunday ministration schedule item.",
       "type": "object",
       "properties": {
         "title": {
@@ -19,8 +19,21 @@
         },
         "category": {
           "type": "string",
-          "enum": ["pungwe", "prayer_rally", "crusade", "sunday_ministration"],
+          "enum": [
+            "annual_seminar",
+            "main_conference",
+            "all_night",
+            "prayer_rally",
+            "crusade",
+            "sunday_ministration"
+          ],
           "description": "Event category."
+        },
+        "congregation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Host Congregation / Preaching Post (Ungano / Dunhu)."
         },
         "dateIso": {
           "type": "string",
@@ -79,6 +92,7 @@
         "title",
         "titleShona",
         "category",
+        "congregation",
         "dateIso",
         "timeLabel",
         "venue",
@@ -246,6 +260,77 @@
         "updatedAt"
       ]
     },
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Praise & Worship and Media Team member directory entry with congregation, role, and WhatsApp contact.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Member full name."
+        },
+        "congregation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Congregation or region (Ungano / Dunhu)."
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Vocalist",
+            "Instrumentalist",
+            "Media Coordinator",
+            "Content Creator",
+            "Social Media Manager",
+            "Audio-Visual Tech",
+            "Photographer/Videographer",
+            "Information Officer",
+            "Training/Youth Mentor"
+          ],
+          "description": "Department / Ministry role."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "description": "Phone or WhatsApp number."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Active duty status."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who added the member."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last updated timestamp."
+        }
+      },
+      "required": [
+        "fullName",
+        "congregation",
+        "role",
+        "phone",
+        "isActive",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "MinistrySettings": {
       "title": "MinistrySettings",
       "description": "Public official social channel URLs configured by the Media & Info Department.",
@@ -269,6 +354,12 @@
           "maxLength": 300,
           "description": "Official Facebook page URL."
         },
+        "tiktokUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Official TikTok profile URL."
+        },
         "updatedBy": {
           "type": "string",
           "minLength": 1,
@@ -286,6 +377,7 @@
         "whatsappChannelUrl",
         "youtubeUrl",
         "facebookUrl",
+        "tiktokUrl",
         "updatedBy",
         "updatedAt"
       ]
@@ -358,6 +450,10 @@
     "/prayers/{prayerId}": {
       "schema": { "$ref": "#/entities/PrayerEntry" },
       "description": "Global Prayer Wall requests and testimonies."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Admin-managed Praise & Worship and Media Team member roster (contains PII phone numbers)."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/MinistrySettings" },

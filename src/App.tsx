@@ -7,21 +7,27 @@ import {
   Moon,
   Music,
   Sun,
+  Users,
   WifiOff,
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
   SEED_EVENTS,
+  SEED_GALLERY,
+  SEED_MEMBERS,
   SEED_PRAYERS,
   SEED_SONGS,
 } from './data/seedData';
 import {
   createCloudEvent,
+  createCloudMember,
   createCloudPrayer,
   createCloudSong,
   deleteCloudEvent,
+  deleteCloudMember,
   deleteCloudSong,
   fetchCloudAdminPin,
+  fetchCloudMembers,
   fetchMinistrySettings,
   fetchPublicEvents,
   fetchPublicPrayers,
@@ -32,12 +38,16 @@ import {
   signInWithGoogle,
   signOutUser,
   subscribeAuth,
+  updateCloudEvent,
+  updateCloudMember,
   updateCloudPrayerStatus,
 } from './firebase';
 import { TRANSLATIONS } from './i18n';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type {
+  GalleryPhoto,
   Language,
+  MemberProfile,
   MinistryEvent,
   MinistrySettings,
   PrayerEntry,
@@ -47,6 +57,7 @@ import type {
 import { HomeScheduleView } from './components/HomeScheduleView';
 import { SongbookView } from './components/SongbookView';
 import { FlyerMakerView } from './components/FlyerMakerView';
+import { MembersDirectoryView } from './components/MembersDirectoryView';
 import { PrayerAndAdminView } from './components/PrayerAndAdminView';
 
 const STORAGE_KEYS = {
@@ -55,6 +66,8 @@ const STORAGE_KEYS = {
   events: 'varwi_v1_events',
   songs: 'varwi_v1_songs',
   prayers: 'varwi_v1_prayers',
+  members: 'varwi_v1_members',
+  gallery: 'varwi_v1_gallery',
   settings: 'varwi_v1_settings',
   pin: 'varwi_v1_admin_pin',
 };
@@ -76,6 +89,32 @@ function saveCached<T>(key: string, value: T): void {
   }
 }
 
+function migrateCachedEvents(raw: MinistryEvent[]): MinistryEvent[] {
+  const normalized = raw.map((ev) => {
+    const cat = (ev.category as string) === 'pungwe' ? 'all_night' : ev.category;
+    const imgUrl =
+      ev.imageUrl && ev.imageUrl.includes('team_group_lawn_hero_1796996584648')
+        ? SEED_EVENTS.find((s) => s.id === ev.id)?.imageUrl || ev.imageUrl
+        : ev.imageUrl;
+    return {
+      ...ev,
+      category: cat,
+      congregation: ev.congregation || 'Harare Central',
+      title: ev.title.replace(/Pungwe/gi, 'All Night Prayer'),
+      titleShona: ev.titleShona.replace(/Pungwe/gi, 'Munamato weHusiku'),
+      description: ev.description.replace(/Pungwe/gi, 'All Night'),
+      imageUrl: imgUrl,
+    };
+  });
+  const existingIds = new Set(normalized.map((e) => e.id));
+  const missingFlagships = SEED_EVENTS.filter(
+    (se) =>
+      (se.category === 'annual_seminar' || se.category === 'main_conference') &&
+      !existingIds.has(se.id),
+  );
+  return [...missingFlagships, ...normalized];
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [lang, setLang] = useState<Language>(() =>
@@ -87,7 +126,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
 
   const [events, setEvents] = useState<MinistryEvent[]>(() =>
-    loadCached<MinistryEvent[]>(STORAGE_KEYS.events, SEED_EVENTS),
+    migrateCachedEvents(loadCached<MinistryEvent[]>(STORAGE_KEYS.events, SEED_EVENTS)),
   );
   const [songs, setSongs] = useState<WorshipSong[]>(() =>
     loadCached<WorshipSong[]>(STORAGE_KEYS.songs, SEED_SONGS),
@@ -95,9 +134,28 @@ export default function App() {
   const [prayers, setPrayers] = useState<PrayerEntry[]>(() =>
     loadCached<PrayerEntry[]>(STORAGE_KEYS.prayers, SEED_PRAYERS),
   );
-  const [settings, setSettings] = useState<MinistrySettings>(() =>
-    loadCached<MinistrySettings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
+  const [members, setMembers] = useState<MemberProfile[]>(() =>
+    loadCached<MemberProfile[]>(STORAGE_KEYS.members, SEED_MEMBERS),
   );
+  const [gallery, setGallery] = useState<GalleryPhoto[]>(() => {
+    const cached = loadCached<GalleryPhoto[]>(STORAGE_KEYS.gallery, SEED_GALLERY);
+    const hasCustomUploads = cached.some((item) => item.imageUrl.startsWith('data:image/'));
+    const hasRczHero = cached.some((item) => item.id === 'gal-rcz-group-uniform');
+    if (!hasCustomUploads && !hasRczHero) {
+      return SEED_GALLERY;
+    }
+    return cached.map((item) =>
+      item.imageUrl.includes('team_group_lawn_hero_1796996584648')
+        ? SEED_GALLERY[0]
+        : item,
+    );
+  });
+  const [flyerBgPhotoUrl, setFlyerBgPhotoUrl] = useState<string | null>(null);
+  const [flyerPrefillEvent, setFlyerPrefillEvent] = useState<MinistryEvent | null>(null);
+  const [settings, setSettings] = useState<MinistrySettings>(() => ({
+    ...DEFAULT_SETTINGS,
+    ...loadCached<Partial<MinistrySettings>>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
+  }));
   const [adminPin, setAdminPin] = useState<string>(() =>
     loadCached<string>(STORAGE_KEYS.pin, '1234'),
   );
@@ -105,7 +163,6 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const t = TRANSLATIONS[lang];
 
-  // Sync dark mode class on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (darkMode) {
@@ -120,7 +177,6 @@ export default function App() {
     saveCached(STORAGE_KEYS.lang, lang);
   }, [lang]);
 
-  // Auth listener
   useEffect(() => {
     const unsub = subscribeAuth((nextUser) => {
       setUser(nextUser);
@@ -128,7 +184,6 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Load public Firestore updates when online (merges cleanly over seed/cached data)
   useEffect(() => {
     if (!isOnline) return;
     let active = true;
@@ -160,8 +215,14 @@ export default function App() {
         saveCached(STORAGE_KEYS.prayers, merged);
       }
       if (cloudSettings) {
-        setSettings(cloudSettings);
-        saveCached(STORAGE_KEYS.settings, cloudSettings);
+        const mergedSettings: MinistrySettings = {
+          whatsappChannelUrl: cloudSettings.whatsappChannelUrl || DEFAULT_SETTINGS.whatsappChannelUrl,
+          youtubeUrl: cloudSettings.youtubeUrl || DEFAULT_SETTINGS.youtubeUrl,
+          facebookUrl: cloudSettings.facebookUrl || DEFAULT_SETTINGS.facebookUrl,
+          tiktokUrl: cloudSettings.tiktokUrl || DEFAULT_SETTINGS.tiktokUrl,
+        };
+        setSettings(mergedSettings);
+        saveCached(STORAGE_KEYS.settings, mergedSettings);
       }
     };
 
@@ -171,13 +232,19 @@ export default function App() {
     };
   }, [isOnline]);
 
-  // Load admin PIN from cloud if signed in as verified admin
   useEffect(() => {
     if (!user || !isOnline) return;
     void fetchCloudAdminPin().then((cloudPin) => {
       if (cloudPin && cloudPin.length >= 4) {
         setAdminPin(cloudPin);
         saveCached(STORAGE_KEYS.pin, cloudPin);
+      }
+    });
+    void fetchCloudMembers().then((cloudMembers) => {
+      if (cloudMembers.length > 0) {
+        const merged = mergeById(cloudMembers, SEED_MEMBERS);
+        setMembers(merged);
+        saveCached(STORAGE_KEYS.members, merged);
       }
     });
   }, [user, isOnline]);
@@ -193,7 +260,7 @@ export default function App() {
         saveCached(STORAGE_KEYS.prayers, next);
         return;
       } catch {
-        // Fallback to local save if rules/offline prevent cloud write
+        // Fallback to local save
       }
     }
     const localEntry: PrayerEntry = {
@@ -223,7 +290,7 @@ export default function App() {
       try {
         await incrementCloudAmen(id);
       } catch {
-        // Keep local optimistic count
+        // Optimistic count kept
       }
     }
   };
@@ -254,7 +321,7 @@ export default function App() {
         saveCached(STORAGE_KEYS.events, next);
         return;
       } catch {
-        // Local fallback if not admin
+        // Local fallback
       }
     }
     const localEv: MinistryEvent = {
@@ -265,6 +332,25 @@ export default function App() {
     const next = [localEv, ...events];
     setEvents(next);
     saveCached(STORAGE_KEYS.events, next);
+  };
+
+  const handleUpdateEvent = async (
+    id: string,
+    ev: Omit<MinistryEvent, 'id' | 'authorId'>,
+  ) => {
+    const next = events.map((existing) =>
+      existing.id === id ? { ...existing, ...ev } : existing,
+    );
+    setEvents(next);
+    saveCached(STORAGE_KEYS.events, next);
+
+    if (user && isOnline && !id.startsWith('evt-') && !id.startsWith('local-')) {
+      try {
+        await updateCloudEvent(id, ev);
+      } catch {
+        // Local edit retained
+      }
+    }
   };
 
   const handleDeleteEvent = async (id: string) => {
@@ -289,7 +375,7 @@ export default function App() {
         saveCached(STORAGE_KEYS.songs, next);
         return;
       } catch {
-        // Local fallback if not admin
+        // Local fallback
       }
     }
     const localSong: WorshipSong = {
@@ -313,6 +399,123 @@ export default function App() {
         // Local removal retained
       }
     }
+  };
+
+  const handleAddMember = async (member: Omit<MemberProfile, 'id' | 'authorId'>) => {
+    if (user && isOnline) {
+      try {
+        const created = await createCloudMember(member);
+        const next = [created, ...members];
+        setMembers(next);
+        saveCached(STORAGE_KEYS.members, next);
+        return;
+      } catch {
+        // Local fallback
+      }
+    }
+    const localMember: MemberProfile = {
+      ...member,
+      id: `local-mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      authorId: user?.uid || 'local-admin',
+    };
+    const next = [localMember, ...members];
+    setMembers(next);
+    saveCached(STORAGE_KEYS.members, next);
+  };
+
+  const handleBulkAddMembers = async (
+    batch: Array<Omit<MemberProfile, 'id' | 'authorId'>>,
+  ) => {
+    const added: MemberProfile[] = [];
+    for (const item of batch) {
+      if (user && isOnline) {
+        try {
+          const created = await createCloudMember(item);
+          added.push(created);
+          continue;
+        } catch {
+          // Fallback to local entry
+        }
+      }
+      added.push({
+        ...item,
+        id: `local-mem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        authorId: user?.uid || 'local-admin',
+      });
+    }
+    const next = [...added, ...members];
+    setMembers(next);
+    saveCached(STORAGE_KEYS.members, next);
+  };
+
+  const handleUpdateMember = async (
+    id: string,
+    member: Omit<MemberProfile, 'id' | 'authorId'>,
+  ) => {
+    const next = members.map((m) => (m.id === id ? { ...m, ...member } : m));
+    setMembers(next);
+    saveCached(STORAGE_KEYS.members, next);
+
+    if (user && isOnline && !id.startsWith('mem-') && !id.startsWith('local-')) {
+      try {
+        await updateCloudMember(id, member);
+      } catch {
+        // Local edit retained
+      }
+    }
+  };
+
+  const handleDeleteMember = async (id: string) => {
+    const next = members.filter((m) => m.id !== id);
+    setMembers(next);
+    saveCached(STORAGE_KEYS.members, next);
+    if (user && isOnline && !id.startsWith('mem-') && !id.startsWith('local-')) {
+      try {
+        await deleteCloudMember(id);
+      } catch {
+        // Local delete retained
+      }
+    }
+  };
+
+  const handleAddGalleryPhoto = (photo: Omit<GalleryPhoto, 'id'>) => {
+    const next = [
+      { ...photo, id: `gal-${Date.now()}` },
+      ...gallery,
+    ];
+    setGallery(next);
+    saveCached(STORAGE_KEYS.gallery, next);
+  };
+
+  const handleReplaceGalleryPhoto = (id: string, nextImageUrl: string) => {
+    const next = gallery.map((g) =>
+      g.id === id ? { ...g, imageUrl: nextImageUrl } : g,
+    );
+    setGallery(next);
+    saveCached(STORAGE_KEYS.gallery, next);
+  };
+
+  const handleSetHeroGalleryPhoto = (id: string) => {
+    const next = gallery.map((g) => ({
+      ...g,
+      isHero: g.id === id,
+    }));
+    setGallery(next);
+    saveCached(STORAGE_KEYS.gallery, next);
+  };
+
+  const handleDeleteGalleryPhoto = (id: string) => {
+    const filtered = gallery.filter((g) => g.id !== id);
+    if (filtered.length > 0 && !filtered.some((g) => g.isHero)) {
+      filtered[0] = { ...filtered[0], isHero: true };
+    }
+    setGallery(filtered);
+    saveCached(STORAGE_KEYS.gallery, filtered);
+  };
+
+  const handleResetGallery = () => {
+    setGallery(SEED_GALLERY);
+    saveCached(STORAGE_KEYS.gallery, SEED_GALLERY);
   };
 
   const handleSaveSettings = async (next: MinistrySettings) => {
@@ -343,6 +546,7 @@ export default function App() {
     { id: 'home', label: t.navHome, icon: <Calendar className="w-5 h-5" /> },
     { id: 'songbook', label: t.navSongbook, icon: <Music className="w-5 h-5" /> },
     { id: 'flyer', label: t.navFlyer, icon: <ImagePlus className="w-5 h-5" /> },
+    { id: 'members', label: t.navMembers, icon: <Users className="w-5 h-5" /> },
     { id: 'prayer', label: t.navPrayer, icon: <HeartHandshake className="w-5 h-5" /> },
   ];
 
@@ -351,7 +555,6 @@ export default function App() {
       {/* Compact Sticky Header (<= 56px) */}
       <header className="sticky top-0 z-30 h-12 sm:h-14 border-b border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5]/95 dark:bg-[#091322]/95 backdrop-blur-md">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Single-line Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
@@ -361,7 +564,6 @@ export default function App() {
             <span className="hidden sm:inline">{t.brandFull}</span>
           </button>
 
-          {/* Zone 2: Desktop Single-Line Navigation Links */}
           <nav
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-6"
@@ -385,7 +587,6 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Language & Dark Mode Controls */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
@@ -408,7 +609,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-12">
         {!isOnline ? (
           <div className="mb-5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center gap-2">
@@ -418,12 +618,48 @@ export default function App() {
         ) : null}
 
         {activeTab === 'home' && (
-          <HomeScheduleView lang={lang} t={t} events={events} settings={settings} />
+          <HomeScheduleView
+            lang={lang}
+            t={t}
+            events={events}
+            settings={settings}
+            gallery={gallery}
+            onUpdateEvent={handleUpdateEvent}
+            onCreateFlyerFromEvent={(ev) => {
+              setFlyerPrefillEvent(ev);
+              setFlyerBgPhotoUrl(ev.imageUrl || null);
+              setActiveTab('flyer');
+            }}
+            onUsePhotoInFlyer={(imageUrl) => {
+              setFlyerPrefillEvent(null);
+              setFlyerBgPhotoUrl(imageUrl);
+              setActiveTab('flyer');
+            }}
+          />
         )}
         {activeTab === 'songbook' && (
           <SongbookView lang={lang} t={t} songs={songs} />
         )}
-        {activeTab === 'flyer' && <FlyerMakerView lang={lang} t={t} />}
+        {activeTab === 'flyer' && (
+          <FlyerMakerView
+            lang={lang}
+            t={t}
+            gallery={gallery}
+            initialPhotoUrl={flyerBgPhotoUrl}
+            initialEvent={flyerPrefillEvent}
+          />
+        )}
+        {activeTab === 'members' && (
+          <MembersDirectoryView
+            lang={lang}
+            t={t}
+            members={members}
+            onAddMember={handleAddMember}
+            onBulkAddMembers={handleBulkAddMembers}
+            onUpdateMember={handleUpdateMember}
+            onDeleteMember={handleDeleteMember}
+          />
+        )}
         {activeTab === 'prayer' && (
           <PrayerAndAdminView
             lang={lang}
@@ -441,10 +677,17 @@ export default function App() {
             onTogglePrayerVisibility={handleTogglePrayerVisibility}
             events={events}
             onAddEvent={handleAddEvent}
+            onUpdateEvent={handleUpdateEvent}
             onDeleteEvent={handleDeleteEvent}
             songs={songs}
             onAddSong={handleAddSong}
             onDeleteSong={handleDeleteSong}
+            gallery={gallery}
+            onAddGalleryPhoto={handleAddGalleryPhoto}
+            onReplaceGalleryPhoto={handleReplaceGalleryPhoto}
+            onSetHeroGalleryPhoto={handleSetHeroGalleryPhoto}
+            onDeleteGalleryPhoto={handleDeleteGalleryPhoto}
+            onResetGallery={handleResetGallery}
             settings={settings}
             onSaveSettings={handleSaveSettings}
             adminPin={adminPin}
@@ -453,7 +696,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Footer */}
       <footer className="border-t border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#0D1A2E] pb-20 md:pb-8 pt-6 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 text-center sm:text-left">
           <p>{t.departmentLine}</p>
@@ -468,7 +710,7 @@ export default function App() {
         aria-label="Mobile navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5]/95 dark:bg-[#091322]/95 backdrop-blur-md pb-safe"
       >
-        <div className="grid grid-cols-4 h-14 items-center">
+        <div className="grid grid-cols-5 h-14 items-center">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -476,14 +718,14 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                className={`h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors px-1 ${
                   active
                     ? 'text-[#102542] dark:text-[#E5B942] font-bold'
                     : 'text-slate-500 dark:text-slate-400 font-medium'
                 }`}
               >
                 {item.icon}
-                <span className="text-[11px] leading-none whitespace-nowrap">
+                <span className="text-[10px] leading-none whitespace-nowrap truncate max-w-full">
                   {item.label}
                 </span>
               </button>

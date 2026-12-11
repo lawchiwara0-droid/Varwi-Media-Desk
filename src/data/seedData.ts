@@ -1,37 +1,182 @@
-import type { MinistryEvent, MinistrySettings, PrayerEntry, WorshipSong } from '../types';
+import type {
+  FlyerPreset,
+  GalleryPhoto,
+  MemberProfile,
+  MinistryEvent,
+  MinistrySettings,
+  PrayerEntry,
+  WorshipSong,
+} from '../types';
 
-export const HERO_IMAGE_URL = '/src/assets/images/hero_worship_sanctuary_1796992401644.jpg';
-export const PUNGWE_IMAGE_URL = '/src/assets/images/pungwe_prayer_vigil_1796992404074.jpg';
+export const HERO_IMAGE_URL = '/src/assets/images/team_rcz_lawn_hero_1796996929022.jpg';
+export const SANCTUARY_CHOIR_URL = '/src/assets/images/team_uniform_choir_hero_1796996367544.jpg';
+export const TEAM_FELLOWSHIP_URL = '/src/assets/images/team_fellowship_portrait_1796996366011.jpg';
+export const TEAM_WORSHIP_ACTION_URL = '/src/assets/images/team_media_worship_action_1796996365972.jpg';
+export const ALL_NIGHT_IMAGE_URL = '/src/assets/images/pungwe_prayer_vigil_1796992404074.jpg';
 export const WORSHIP_BAND_IMAGE_URL = '/src/assets/images/worship_band_ministration_1796992401713.jpg';
+
+export const SEED_GALLERY: GalleryPhoto[] = [
+  {
+    id: 'gal-rcz-group-uniform',
+    title: 'Reformed Church in Zimbabwe (RCZ) · Praise & Media Team',
+    titleShona: 'Reformed Church in Zimbabwe (RCZ) · Chikwata cheNdzimbo neMedia',
+    caption: 'Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International team in matching black, gold, and teal chitenge uniforms.',
+    congregation: 'RCZ · Harare & National Team',
+    imageUrl: HERO_IMAGE_URL,
+    isHero: true,
+  },
+  {
+    id: 'gal-choir-sanctuary',
+    title: 'United Choir Sanctuary Ministration',
+    titleShona: 'Choir Ichishumira muTabernakeri',
+    caption: 'Sanctuary praise ministration in our black, gold, and teal chitenge attire.',
+    congregation: 'Harare Central',
+    imageUrl: SANCTUARY_CHOIR_URL,
+    isHero: false,
+  },
+  {
+    id: 'gal-fellowship-portrait',
+    title: 'Praise & Media Team Fellowship',
+    titleShona: 'Kuwirirana kweChikwata cheNdzimbo neMedia',
+    caption: 'Vocalists, musicians, and media volunteers serving together in joy.',
+    congregation: 'Jichidza & Masvingo',
+    imageUrl: TEAM_FELLOWSHIP_URL,
+    isHero: false,
+  },
+  {
+    id: 'gal-media-action',
+    title: 'Live Broadcast & Worship Ministration',
+    titleShona: 'Kushumira neKutepfenyura Shoko',
+    caption: 'Worship leaders and camera crew capturing live prayer & praise gatherings.',
+    congregation: 'Zaka & Harare',
+    imageUrl: TEAM_WORSHIP_ACTION_URL,
+    isHero: false,
+  },
+];
 
 export const DEFAULT_SETTINGS: MinistrySettings = {
   whatsappChannelUrl: 'https://whatsapp.com/channel/0029VaVarwiVokunyengetera',
   youtubeUrl: 'https://www.youtube.com/@VarwiVokunyengeteraIntl',
   facebookUrl: 'https://www.facebook.com/VarwiVokunyengeteraInternational',
+  tiktokUrl: 'https://www.tiktok.com/@varwivokunyengeteraintl',
 };
+
+export const DEFAULT_FLYER_PRESETS: FlyerPreset[] = [
+  {
+    id: 'annual_seminar',
+    labelEn: 'Annual Seminar',
+    labelSn: 'Semina yeGore',
+    title: 'Annual Seminar (Varwi Vokunyengetera International)',
+    congregation: 'Harare Central & National Delegates',
+    message:
+      'Theme: Equipped in Prayer & Sound Worship (2 Timothy 2:15)\nThree days of intercession, choir empowerment, and media training.',
+    dateVenue: '16–18 April 2027 · 08:30 - 17:00 CAT · National Sanctuary & Online',
+    template: 'royal_navy',
+  },
+  {
+    id: 'main_conference',
+    labelEn: 'Main International Conference',
+    labelSn: 'Musangano Mukuru weGore',
+    title: 'Main Varwi Vokunyengetera International Conference',
+    congregation: 'All Congregations (Zimbabwe & Diaspora)',
+    message:
+      'Theme: United Altar of Fire & Revival (Acts 2:1)\nOur flagship annual convocation uniting every preaching post in praise and intercession.',
+    dateVenue: '27–29 August 2027 · 09:00 - 21:00 CAT · Central Grounds & Livestream',
+    template: 'royal_navy',
+  },
+  {
+    id: 'watch',
+    labelEn: '05:00 AM Prayer Watch',
+    labelSn: 'Munamato wa05:00',
+    title: '05:00 AM Prayer Watch',
+    congregation: 'Harare & Global Altar',
+    message:
+      '“Pray without ceasing.” — 1 Thessalonians 5:17\nJoin our global morning altar of prayer and praise.',
+    dateVenue: 'Daily · 05:00 - 06:00 CAT · Online & Sanctuary',
+    template: 'dawn_worship',
+  },
+  {
+    id: 'all_night',
+    labelEn: 'All Night Alert',
+    labelSn: 'Chiziviso cheMunamato weHusiku',
+    title: 'All Night Prayer Alert',
+    congregation: 'Jichidza & Masvingo Region',
+    message:
+      'A sacred All Night Prayer of prophetic worship, intercession, and Word proclamation.\nCome expectant!',
+    dateVenue: 'Friday · 21:00 - 05:00 CAT · Sanctuary & Livestream',
+    template: 'royal_navy',
+  },
+  {
+    id: 'scripture',
+    labelEn: 'Daily Scripture',
+    labelSn: 'Ndima yeZuva',
+    title: 'Daily Scripture',
+    congregation: 'Varwi Vokunyengetera Global',
+    message:
+      '“The Lord is my strength and my shield; in Him my heart trusts, and I am helped.” — Psalm 28:7',
+    dateVenue: 'Varwi Vokunyengetera International · Word & Worship',
+    template: 'clean_poster',
+  },
+];
 
 export const SEED_EVENTS: MinistryEvent[] = [
   {
-    id: 'evt-pungwe-dec',
-    title: 'Global End-of-Year Pungwe Prayer Watch',
-    titleShona: 'Pungwe yeKugadzirira Gore Idzva Pasi Rose',
-    category: 'pungwe',
+    id: 'evt-annual-seminar',
+    title: 'Annual Seminar (Varwi Vokunyengetera International)',
+    titleShona: 'Semina yeGore (Varwi Vokunyengetera International)',
+    category: 'annual_seminar',
+    congregation: 'Harare Central & National Delegates',
+    dateIso: '2027-04-16',
+    timeLabel: '08:30 - 17:00 CAT (Fri – Sun)',
+    venue: 'National Sanctuary & Global Livestream',
+    description:
+      'Theme: Equipped in Prayer & Sound Worship (2 Timothy 2:15) — leadership workshops, vocalist clinics, and intercession sessions across all regions.',
+    descriptionShona:
+      'Dingindira: Kushongedzerwa muMunamato neKurumbidza — zvidzidzo zvevaimbi, varidzi vezviridzwa, nemedia team.',
+    isPublished: true,
+    authorId: 'seed',
+    imageUrl: TEAM_FELLOWSHIP_URL,
+  },
+  {
+    id: 'evt-main-conference',
+    title: 'Main Varwi Vokunyengetera International Conference',
+    titleShona: 'Musangano Mukuru weVarwi Vokunyengetera International',
+    category: 'main_conference',
+    congregation: 'All Congregations (Zimbabwe & Diaspora)',
+    dateIso: '2027-08-27',
+    timeLabel: '09:00 - 21:00 CAT (Thu – Sun)',
+    venue: 'Central Sanctuary Grounds & Global Broadcast',
+    description:
+      'Theme: United Altar of Fire & Revival (Acts 2:1) — our flagship annual convocation uniting every preaching post across Zimbabwe and the diaspora.',
+    descriptionShona:
+      'Dingindira: Kubatana paAtari yoMoto neRumutsiro — musangano mukuru wegore weungano dzose muZimbabwe nemudiaspora.',
+    isPublished: true,
+    authorId: 'seed',
+    imageUrl: HERO_IMAGE_URL,
+  },
+  {
+    id: 'evt-all-night-dec',
+    title: 'Global End-of-Year All Night Prayer Watch',
+    titleShona: 'Munamato weHusiku weKugadzirira Gore Idzva',
+    category: 'all_night',
+    congregation: 'Harare Central',
     dateIso: '2026-12-18',
     timeLabel: '21:00 - 05:00 CAT',
     venue: 'Harare Central Sanctuary & Global Livestream',
     description:
-      'All-night intercession, prophetic worship, and scripture proclamation led by the Praise & Worship Ministry Team.',
+      'All Night intercession, prophetic worship, and scripture proclamation led by the Praise & Worship Ministry Team.',
     descriptionShona:
       'Husiku hwose hwekunyengetera, kurumbidza, nekunamata Mwari takabatana muZimbabwe nemudiaspora.',
     isPublished: true,
     authorId: 'seed',
-    imageUrl: PUNGWE_IMAGE_URL,
+    imageUrl: ALL_NIGHT_IMAGE_URL,
   },
   {
     id: 'evt-dawn-watch',
     title: '05:00 AM Daily Prayer & Worship Watch',
     titleShona: 'Nguva yeKunyengetera ya05:00 Mangwanani',
     category: 'prayer_rally',
+    congregation: 'Diaspora & Global Altar',
     dateIso: '2026-12-14',
     timeLabel: '05:00 - 06:00 CAT',
     venue: 'WhatsApp Audio Altar & Online Stream',
@@ -47,9 +192,10 @@ export const SEED_EVENTS: MinistryEvent[] = [
     title: 'Sunday Sanctuary Praise & Ministration',
     titleShona: 'Kushumira kweSvondo muTabernakeri',
     category: 'sunday_ministration',
+    congregation: 'Jichidza & Zaka',
     dateIso: '2026-12-20',
     timeLabel: '09:00 - 12:30 CAT',
-    venue: 'Harare Main Auditorium & Regional Assemblies',
+    venue: 'Jichidza Central Post & Masvingo Assemblies',
     description:
       'Congregational praise set, choir rehearsal at 07:30 CAT, and Word ministration for families and youth.',
     descriptionShona:
@@ -63,6 +209,7 @@ export const SEED_EVENTS: MinistryEvent[] = [
     title: 'Mthwakazi Revival & Worship Crusade',
     titleShona: 'Musangano Mukuru weVhangeri neKurumbidza',
     category: 'crusade',
+    congregation: 'Bulawayo',
     dateIso: '2026-12-27',
     timeLabel: '14:00 - 19:00 CAT',
     venue: 'White City Grounds, Bulawayo',
@@ -156,7 +303,7 @@ Akatibvisa murima, akatiisa muchiedza
 Akatipa rugare runopfuura kunzwisisa
 Ngatifarei muna Ishe, tipembere pamberi pake
 Nekuti nyasha dzake hadzipere.`,
-    mediaUrl: 'https://www.youtube.com/results?search_query=Tinomutenda+Mambo+Shona+praise',
+    mediaUrl: 'https://www.facebook.com/VarwiVokunyengeteraInternational/videos',
     isPublished: true,
     authorId: 'seed',
   },
@@ -242,7 +389,7 @@ export const SEED_PRAYERS: PrayerEntry[] = [
     authorName: 'Mai Chiedza M.',
     location: 'Harare, Zimbabwe',
     message:
-      'Praying for unity, peace, and rain across our nation ahead of the December Pungwe watch. May every choir member minister under fresh anointing.',
+      'Praying for unity, peace, and rain across our nation ahead of the December All Night Prayer watch. May every choir member minister under fresh anointing.',
     amenCount: 24,
     status: 'public',
     authorId: 'seed',
@@ -271,5 +418,62 @@ export const SEED_PRAYERS: PrayerEntry[] = [
     status: 'public',
     authorId: 'seed',
     createdAtLabel: '2d ago',
+  },
+];
+
+export const SEED_MEMBERS: MemberProfile[] = [
+  {
+    id: 'mem-lawson-chiwara',
+    fullName: 'Lawson Chiwara',
+    congregation: 'Harare',
+    role: 'Media Coordinator',
+    phone: '+263 77 000 1001',
+    isActive: true,
+    authorId: 'seed',
+  },
+  {
+    id: 'mem-chiedza-moyo',
+    fullName: 'Chiedza Moyo',
+    congregation: 'Jichidza',
+    role: 'Vocalist',
+    phone: '+263 77 000 1002',
+    isActive: true,
+    authorId: 'seed',
+  },
+  {
+    id: 'mem-tinotenda-gumbo',
+    fullName: 'Tinotenda Gumbo',
+    congregation: 'Zaka',
+    role: 'Instrumentalist',
+    phone: '+263 71 000 1003',
+    isActive: true,
+    authorId: 'seed',
+  },
+  {
+    id: 'mem-nyasha-chidyausiku',
+    fullName: 'Nyasha Chidyausiku',
+    congregation: 'Masvingo',
+    role: 'Audio-Visual Tech',
+    phone: '+263 78 000 1004',
+    isActive: true,
+    authorId: 'seed',
+  },
+  {
+    id: 'mem-tawanda-kureva',
+    fullName: 'Tawanda Kureva',
+    congregation: 'Diaspora',
+    role: 'Social Media Manager',
+    phone: '+44 7700 900123',
+    isActive: true,
+    authorId: 'seed',
+  },
+  {
+    id: 'mem-rutendo-ndlovu',
+    fullName: 'Rutendo Ndlovu',
+    congregation: 'Bulawayo',
+    role: 'Photographer/Videographer',
+    phone: '+263 77 000 1006',
+    isActive: true,
+    authorId: 'seed',
   },
 ];

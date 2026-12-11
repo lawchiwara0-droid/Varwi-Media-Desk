@@ -1,4 +1,4 @@
-import type { EventCategory, Language, SongLanguage } from './types';
+import type { EventCategory, Language, MemberRole, SongLanguage } from './types';
 
 export interface Dictionary {
   brandShort: string;
@@ -8,6 +8,7 @@ export interface Dictionary {
   navHome: string;
   navSongbook: string;
   navFlyer: string;
+  navMembers: string;
   navPrayer: string;
   langToggleLabel: string;
   darkModeLabel: string;
@@ -23,11 +24,24 @@ export interface Dictionary {
   followWhatsApp: string;
   followYouTube: string;
   followFacebook: string;
+  followTikTok: string;
   upcomingHeading: string;
   upcomingSubheading: string;
   filterAll: string;
   shareWhatsApp: string;
   noEventsFound: string;
+  congregationLabel: string;
+  congregationPlaceholder: string;
+  hostedByPrefix: string;
+  flagshipHeading: string;
+  flagshipSubheading: string;
+  flagshipEditBtn: string;
+  flagshipSaveBtn: string;
+  flagshipCreateFlyerBtn: string;
+  flagshipThemeLabel: string;
+  galleryHeading: string;
+  gallerySubheading: string;
+  useInFlyerBtn: string;
   // Songbook
   songbookHeading: string;
   songbookSubheading: string;
@@ -39,6 +53,8 @@ export interface Dictionary {
   copyLyricsWhatsApp: string;
   lyricsCopied: string;
   watchListenLink: string;
+  watchVideoBtn: string;
+  lowDataVideoNote: string;
   viewLyrics: string;
   hideLyrics: string;
   noSongsFound: string;
@@ -47,6 +63,8 @@ export interface Dictionary {
   flyerSubheading: string;
   flyerTitleLabel: string;
   flyerTitlePlaceholder: string;
+  flyerBannerTagLabel: string;
+  flyerBannerTagPlaceholder: string;
   flyerMessageLabel: string;
   flyerMessagePlaceholder: string;
   flyerDateVenueLabel: string;
@@ -55,14 +73,41 @@ export interface Dictionary {
   templateRoyalNavy: string;
   templateDawnWorship: string;
   templateCleanPoster: string;
+  flyerUsePhotoBg: string;
+  flyerSelectPhoto: string;
+  flyerUploadCustomPhoto: string;
   flyerAspectLabel: string;
   aspectStatus: string;
   aspectSquare: string;
   downloadPng: string;
   downloadingPng: string;
-  quickPresetWatch: string;
-  quickPresetPungwe: string;
-  quickPresetScripture: string;
+  renamePresetLabel: string;
+  savePresetBtn: string;
+  presetSavedToast: string;
+  // Members Directory
+  membersHeading: string;
+  membersSubheading: string;
+  searchMembersPlaceholder: string;
+  allCongregations: string;
+  allRoles: string;
+  activeOnly: string;
+  activeStatus: string;
+  inactiveStatus: string;
+  whatsappMemberBtn: string;
+  addMemberTitle: string;
+  editMemberTitle: string;
+  fullNameLabel: string;
+  fullNamePlaceholder: string;
+  roleLabel: string;
+  phoneLabel: string;
+  phonePlaceholder: string;
+  addMemberBtn: string;
+  bulkAddToggle: string;
+  bulkAddTitle: string;
+  bulkAddHelp: string;
+  bulkAddPlaceholder: string;
+  bulkImportBtn: string;
+  noMembersFound: string;
   // Prayer Wall & Media Desk
   prayerHeading: string;
   prayerSubheading: string;
@@ -91,12 +136,25 @@ export interface Dictionary {
   invalidPinError: string;
   lockDeskBtn: string;
   adminAddEvent: string;
+  adminEditEvent: string;
+  adminUpdateEvent: string;
+  adminCancelEdit: string;
   adminAddSong: string;
+  adminVideoLinkLabel: string;
+  adminVideoLinkHint: string;
+  adminVideoRawWarning: string;
   adminSocialLinks: string;
   adminPinSecurity: string;
+  adminGalleryTitle: string;
+  adminUploadGalleryPhoto: string;
+  adminReplacePhotoBtn: string;
+  adminSetHeroBtn: string;
+  adminActiveHero: string;
+  adminResetGallery: string;
   saveChanges: string;
   savedToast: string;
   deleteBtn: string;
+  editBtn: string;
   hideBtn: string;
   publishBtn: string;
   newPinLabel: string;
@@ -107,13 +165,14 @@ export interface Dictionary {
 
 export const TRANSLATIONS: Record<Language, Dictionary> = {
   en: {
-    brandShort: 'Varwi Media',
-    brandFull: 'Varwi Vokunyengetera International',
-    departmentLine: 'Varwi Vokunyengetera International · Praise & Worship Media & Info Department',
+    brandShort: 'RCZ · Varwi Media',
+    brandFull: 'RCZ · Varwi Vokunyengetera International',
+    departmentLine: 'Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International · Praise & Worship Media & Info Department',
     footerCredit: 'Built by Lawson Chiwara',
     navHome: 'Schedule',
     navSongbook: 'Songbook',
     navFlyer: 'Flyer Maker',
+    navMembers: 'Members',
     navPrayer: 'Prayer & Desk',
     langToggleLabel: 'SN',
     darkModeLabel: 'Dark mode',
@@ -122,18 +181,31 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     installIOS: 'Install on iOS',
     offlineBanner: 'Offline mode · Reading saved schedule & lyrics',
     lowDataReady: 'Low-data offline cache ready',
-    heroEyebrow: 'Praise & Worship Media Hub',
+    heroEyebrow: 'Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International — Praise & Worship Media Hub',
     heroTitle: 'Uniting believers in prayer, praise, and worship worldwide',
     heroSubtitle:
-      'Access upcoming Pungwe vigils, prayer rallies, bilingual ChiShona & English worship lyrics, and ministry media updates across Zimbabwe and the diaspora.',
+      'Access upcoming Annual Seminars, Main International Conferences, All Night Prayer watches, bilingual ChiShona & English worship lyrics, and ministry media updates across Zimbabwe and the diaspora.',
     followWhatsApp: 'WhatsApp Channel',
     followYouTube: 'YouTube',
     followFacebook: 'Facebook',
+    followTikTok: 'TikTok',
     upcomingHeading: 'Upcoming Gatherings & Prayer Watches',
-    upcomingSubheading: 'Zvirongwa nePungwe — share any gathering directly to WhatsApp groups.',
+    upcomingSubheading: 'All Night Prayer / Zvirongwa neMunamato weHusiku — share any gathering directly to WhatsApp.',
     filterAll: 'All',
     shareWhatsApp: 'Share Event to WhatsApp',
     noEventsFound: 'No scheduled gatherings match this filter yet.',
+    congregationLabel: 'Congregation / Preaching Post (Ungano / Dunhu)',
+    congregationPlaceholder: 'e.g. Harare, Jichidza, Zaka, Masvingo, Bulawayo, Diaspora',
+    hostedByPrefix: 'Congregation / Post:',
+    flagshipHeading: 'Flagship Calendar Events',
+    flagshipSubheading: 'Our two primary international gatherings — edit dates, themes, or host congregations and generate WhatsApp flyers directly.',
+    flagshipEditBtn: 'Edit Details',
+    flagshipSaveBtn: 'Save Event',
+    flagshipCreateFlyerBtn: 'Create Flyer',
+    flagshipThemeLabel: 'Theme / Focus',
+    galleryHeading: 'Ministry Gallery & Fellowship Moments',
+    gallerySubheading: 'Reformed Church in Zimbabwe (RCZ) Praise & Worship and Media Team serving in our black, gold, and teal chitenge uniform.',
+    useInFlyerBtn: 'Use as Flyer Background',
     songbookHeading: 'Worship Vault & Songbook',
     songbookSubheading: 'Ndzimbo neMashoko — lyrics, musical keys, and tempo notes for vocalists and band.',
     searchSongsPlaceholder: 'Search song title, ChiShona phrase, or key...',
@@ -143,14 +215,18 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     musiciansNotesLabel: 'Vocal & Band Notes',
     copyLyricsWhatsApp: 'Copy Lyrics for WhatsApp',
     lyricsCopied: 'Copied for WhatsApp',
-    watchListenLink: 'Listen / Watch Preview',
+    watchListenLink: 'Watch Video',
+    watchVideoBtn: 'Watch Video',
+    lowDataVideoNote: 'Low-data external stream · Opens outside app to save bundles',
     viewLyrics: 'Open Lyrics',
     hideLyrics: 'Close Lyrics',
     noSongsFound: 'No songs matched your search.',
     flyerHeading: '10-Second WhatsApp Flyer Maker',
-    flyerSubheading: 'Create crisp branded status posters and scripture cards for WhatsApp, Channels, and Facebook.',
-    flyerTitleLabel: 'Headline / Alert Title',
+    flyerSubheading: 'Create crisp branded status posters and scripture cards with editable headlines, presets, and host congregation.',
+    flyerTitleLabel: 'Headline / Alert Title (Editable)',
     flyerTitlePlaceholder: 'e.g. 05:00 AM Prayer Watch',
+    flyerBannerTagLabel: 'Banner Subtitle / Department Label (Editable)',
+    flyerBannerTagPlaceholder: 'e.g. PRAISE & WORSHIP MEDIA DEPARTMENT',
     flyerMessageLabel: 'Scripture Verse or Ministry Message',
     flyerMessagePlaceholder: 'Enter a Bible verse, prayer focus, or worship invitation...',
     flyerDateVenueLabel: 'Date, Time & Venue',
@@ -159,14 +235,40 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     templateRoyalNavy: 'Royal Navy & Gold',
     templateDawnWorship: 'Dawn Worship',
     templateCleanPoster: 'Clean White Poster',
+    flyerUsePhotoBg: 'Use Team Photo Background',
+    flyerSelectPhoto: 'Select Team Photo',
+    flyerUploadCustomPhoto: 'Upload Custom Photo',
     flyerAspectLabel: 'Format',
     aspectStatus: 'WhatsApp Status (9:16)',
     aspectSquare: 'Square Post (1:1)',
     downloadPng: 'Download PNG Graphic',
     downloadingPng: 'Preparing PNG...',
-    quickPresetWatch: '05:00 AM Prayer Watch',
-    quickPresetPungwe: 'Pungwe Alert',
-    quickPresetScripture: 'Daily Scripture',
+    renamePresetLabel: 'Active Preset Name (Editable)',
+    savePresetBtn: 'Save Preset Edits',
+    presetSavedToast: 'Preset updated',
+    membersHeading: 'Praise & Worship & Media Roster',
+    membersSubheading: 'Nhengo — manage vocalists, instrumentalists, and media team contacts across congregations.',
+    searchMembersPlaceholder: 'Search member name, congregation, role, or phone...',
+    allCongregations: 'All Congregations',
+    allRoles: 'All Roles',
+    activeOnly: 'Active Only',
+    activeStatus: 'Active',
+    inactiveStatus: 'Inactive',
+    whatsappMemberBtn: 'WhatsApp Member',
+    addMemberTitle: 'Add Roster Member',
+    editMemberTitle: 'Edit Member',
+    fullNameLabel: 'Full Name',
+    fullNamePlaceholder: 'e.g. Tendai Moyo',
+    roleLabel: 'Department / Role',
+    phoneLabel: 'Phone / WhatsApp Number',
+    phonePlaceholder: 'e.g. +263 77 123 4567',
+    addMemberBtn: 'Add Member',
+    bulkAddToggle: 'Bulk Paste / Add',
+    bulkAddTitle: 'Bulk Paste Roster Members',
+    bulkAddHelp: 'Paste one member per line: Full Name, Congregation, Role, Phone (comma or pipe separated).',
+    bulkAddPlaceholder: 'Tatenda Moyo, Jichidza, Vocalist, +263771234567\nKudzai Shumba, Harare, Media Coordinator, +263712345678',
+    bulkImportBtn: 'Import Members',
+    noMembersFound: 'No team members matched your filters.',
     prayerHeading: 'Prayer Wall & Media Desk',
     prayerSubheading: 'Minamato neKubatana — stand in agreement with saints worldwide.',
     tabPrayerWall: 'Prayer Wall',
@@ -193,12 +295,25 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     invalidPinError: 'Incorrect PIN. Please check with the Media & Info Lead.',
     lockDeskBtn: 'Lock Desk',
     adminAddEvent: 'Add Schedule Event',
+    adminEditEvent: 'Edit Schedule Event',
+    adminUpdateEvent: 'Save Event Changes',
+    adminCancelEdit: 'Cancel',
     adminAddSong: 'Add Worship Song',
+    adminVideoLinkLabel: 'YouTube / Facebook Video / WhatsApp Link',
+    adminVideoLinkHint: 'Low-data rule: paste a YouTube, Facebook Video, or WhatsApp link (never heavy raw video uploads).',
+    adminVideoRawWarning: 'Please use a YouTube, Facebook Video, or WhatsApp link instead of a raw video file.',
     adminSocialLinks: 'Official Channel Links',
     adminPinSecurity: 'Admin Desk PIN',
+    adminGalleryTitle: 'Media Gallery Manager',
+    adminUploadGalleryPhoto: 'Upload New Gallery Photo',
+    adminReplacePhotoBtn: 'Replace Photo',
+    adminSetHeroBtn: 'Set as Hero',
+    adminActiveHero: 'Active Hero',
+    adminResetGallery: 'Reset Defaults',
     saveChanges: 'Save Changes',
     savedToast: 'Saved successfully',
     deleteBtn: 'Remove',
+    editBtn: 'Edit',
     hideBtn: 'Hide',
     publishBtn: 'Publish',
     newPinLabel: 'New 4–12 Digit PIN',
@@ -207,13 +322,14 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     cloudSyncActive: 'Cloud Firestore sync active for verified admin.',
   },
   sn: {
-    brandShort: 'Varwi Media',
-    brandFull: 'Varwi Vokunyengetera International',
-    departmentLine: 'Varwi Vokunyengetera International · Praise & Worship Media & Info Department',
+    brandShort: 'RCZ · Varwi Media',
+    brandFull: 'RCZ · Varwi Vokunyengetera International',
+    departmentLine: 'Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International · Praise & Worship Media & Info Department',
     footerCredit: 'Built by Lawson Chiwara',
     navHome: 'Zvirongwa',
     navSongbook: 'Ndzimbo',
     navFlyer: 'Chiziviso',
+    navMembers: 'Nhengo',
     navPrayer: 'Minamato',
     langToggleLabel: 'EN',
     darkModeLabel: 'Chiedza chidiki',
@@ -222,18 +338,31 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     installIOS: 'Isa pa iPhone',
     offlineBanner: 'Hapana Dandemutande · Kushandisa zvakachengetwa',
     lowDataReady: 'Yakagadzirirwa kushanda nedata shoma',
-    heroEyebrow: 'Dhipatimendi reNdzimbo neNhau',
+    heroEyebrow: 'Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International — Praise & Worship Media Hub',
     heroTitle: 'Kubatana muminamato nekurumbidza Mwari pasi rose',
     heroSubtitle:
-      'Wana zvirongwa zvePungwe, misangano yeminamato, mashoko endzimbo dzeChiShona neChirungu, nezviziviso muZimbabwe nepasi rose.',
+      'Wana zvirongwa zveAnnual Seminar, Main International Conference, Munamato weHusiku (All Night), mashoko endzimbo dzeChiShona neChirungu, nezviziviso muZimbabwe nepasi rose.',
     followWhatsApp: 'WhatsApp Channel',
     followYouTube: 'YouTube',
     followFacebook: 'Facebook',
-    upcomingHeading: 'Zvirongwa Zviri Kutevera nePungwe',
-    upcomingSubheading: 'Zvirongwa nePungwe — tumira chiziviso chimwe nechimwe muWhatsApp.',
+    followTikTok: 'TikTok',
+    upcomingHeading: 'Zvirongwa Zviri Kutevera neMunamato weHusiku',
+    upcomingSubheading: 'Zvirongwa neMunamato weHusiku — tumira chiziviso chimwe nechimwe muWhatsApp.',
     filterAll: 'Zvose',
     shareWhatsApp: 'Tumira paWhatsApp',
     noEventsFound: 'Hapana zvirongwa zviripo pachikamu chino pari zvino.',
+    congregationLabel: 'Ungano / Dunhu',
+    congregationPlaceholder: 'semuenzaniso: Harare, Jichidza, Zaka, Masvingo, Bulawayo, Diaspora',
+    hostedByPrefix: 'Ungano / Dunhu:',
+    flagshipHeading: 'Zvirongwa Zvikuru zveGore',
+    flagshipSubheading: 'Misangano yedu mikuru miviri yegore — chinja mazuva, dingindira, kana ungano uye ugadzire chiziviso cheWhatsApp.',
+    flagshipEditBtn: 'Chinja Zvinyorwa',
+    flagshipSaveBtn: 'Chengetedza',
+    flagshipCreateFlyerBtn: 'Gadzira Chiziviso',
+    flagshipThemeLabel: 'Dingindira / Theme',
+    galleryHeading: 'Mifananidzo yeChikwata neKuwirirana',
+    gallerySubheading: 'Chikwata cheNdzimbo neMedia cheReformed Church in Zimbabwe (RCZ) chichishumira muuniform yeblack, gold neteal.',
+    useInFlyerBtn: 'Shandisa paChiziviso',
     songbookHeading: 'Dura reNdzimbo neMashoko',
     songbookSubheading: 'Ndzimbo neMashoko — mashoko akazara, makiyi emimhanzi, nemanomano evaimbi.',
     searchSongsPlaceholder: 'Tsvaga zita rerwiyo, shoko, kana kiyi...',
@@ -243,14 +372,18 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     musiciansNotesLabel: 'Mazano eVaimbi neZviridzwa',
     copyLyricsWhatsApp: 'Kopa Mashoko eWhatsApp',
     lyricsCopied: 'Zvakopwa zviri nyore',
-    watchListenLink: 'Teerera / Tarisa',
+    watchListenLink: 'Tarisa Vhidhiyo',
+    watchVideoBtn: 'Tarisa Vhidhiyo',
+    lowDataVideoNote: 'Inochengetedza data · Inovhura paYouTube kana Facebook',
     viewLyrics: 'Vhura Mashoko',
     hideLyrics: 'Vhara Mashoko',
     noSongsFound: 'Hapana rwiyo rwawanikwa pane zvawatsvaga.',
     flyerHeading: 'Gadzira Chiziviso cheWhatsApp (10s)',
-    flyerSubheading: 'Gadzira zvinyorwa zvinoyevedza zveWhatsApp Status, Channels, neFacebook.',
-    flyerTitleLabel: 'Musoro weChiziviso',
+    flyerSubheading: 'Gadzira zvinyorwa zveWhatsApp Status, Channels, neFacebook zvinoenderana neUngano rwenyu.',
+    flyerTitleLabel: 'Musoro weChiziviso (Chinja)',
     flyerTitlePlaceholder: 'semuenzaniso: Munamato wa05:00 Mangwanani',
+    flyerBannerTagLabel: 'Chinyorwa cheDhipatimendi (Chinja)',
+    flyerBannerTagPlaceholder: 'semuenzaniso: PRAISE & WORSHIP MEDIA DEPARTMENT',
     flyerMessageLabel: 'Shoko reBhaibheri kana Chiziviso',
     flyerMessagePlaceholder: 'Nyora ndima yeBhaibheri kana chiziviso chekunyengetera...',
     flyerDateVenueLabel: 'Zuva, Nguva neNzvimbo',
@@ -259,14 +392,40 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     templateRoyalNavy: 'Royal Navy neGold',
     templateDawnWorship: 'Kunamata kweMangwanani',
     templateCleanPoster: 'Pepa Jena Rakachena',
+    flyerUsePhotoBg: 'Shandisa Mufananidzo weChikwata',
+    flyerSelectPhoto: 'Sarudza Mufananidzo',
+    flyerUploadCustomPhoto: 'Isa Mufananidzo Mutsva',
     flyerAspectLabel: 'Saizi',
     aspectStatus: 'WhatsApp Status (9:16)',
     aspectSquare: 'Chikwere (1:1)',
     downloadPng: 'Dhawunirodha PNG',
     downloadingPng: 'Kugadzira PNG...',
-    quickPresetWatch: 'Munamato wa05:00',
-    quickPresetPungwe: 'Chiziviso chePungwe',
-    quickPresetScripture: 'Ndima yeZuva',
+    renamePresetLabel: 'Zita rePreset (Chinja)',
+    savePresetBtn: 'Chengetedza Preset',
+    presetSavedToast: 'Preset yachengetedzwa',
+    membersHeading: 'Nhengo dzeNdzimbo neMedia Team',
+    membersSubheading: 'Nhengo — vaimbi, varidzi vezviridzwa, nevatungamiriri vemedia mumaungano ose.',
+    searchMembersPlaceholder: 'Tsvaga zita, ungano, basa, kana nhamba...',
+    allCongregations: 'MaUngano Ose',
+    allRoles: 'Mabasa Ose',
+    activeOnly: 'Vanoshumira Chete',
+    activeStatus: 'Ari Kushumira',
+    inactiveStatus: 'Akamira',
+    whatsappMemberBtn: 'WhatsApp Nhengo',
+    addMemberTitle: 'Wedzera Nhengo',
+    editMemberTitle: 'Gadzirisa Nhengo',
+    fullNameLabel: 'Zita Rakazara',
+    fullNamePlaceholder: 'semuenzaniso: Tendai Moyo',
+    roleLabel: 'Basa / Chikamu',
+    phoneLabel: 'Nhamba yeFoni / WhatsApp',
+    phonePlaceholder: 'semuenzaniso: +263 77 123 4567',
+    addMemberBtn: 'Wedzera Nhengo',
+    bulkAddToggle: 'Wedzera Vakawanda',
+    bulkAddTitle: 'Nyora Nhengo Dzakawanda Pamwe',
+    bulkAddHelp: 'Nyora nhengo imwe pamutsetse: Zita, Ungano, Basa, Nhamba yeWhatsApp.',
+    bulkAddPlaceholder: 'Tatenda Moyo, Jichidza, Vocalist, +263771234567\nKudzai Shumba, Harare, Media Coordinator, +263712345678',
+    bulkImportBtn: 'Pinza Nhengo Dzose',
+    noMembersFound: 'Hapana nhengo yawanikwa pane zvawatsvaga.',
     prayerHeading: 'Rusvingo rweMinamato neHofisi',
     prayerSubheading: 'Minamato neKubatana — ngatinyengeteranei muna Kristu pasi rose.',
     tabPrayerWall: 'Minamato neUchapupu',
@@ -293,12 +452,25 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     invalidPinError: 'PIN haina kururama. Bvunza mutungamiriri weMedia.',
     lockDeskBtn: 'Kiya Hofisi',
     adminAddEvent: 'Wedzera Chirongwa',
+    adminEditEvent: 'Gadzirisa Chirongwa',
+    adminUpdateEvent: 'Chengetedza Shanduko',
+    adminCancelEdit: 'Kanzura',
     adminAddSong: 'Wedzera Rwiyo',
+    adminVideoLinkLabel: 'Link yeYouTube / Facebook Video / WhatsApp',
+    adminVideoLinkHint: 'Shandisa link yeYouTube, Facebook Video kana WhatsApp chete kuchengetedza data.',
+    adminVideoRawWarning: 'Ndapota isa link yeYouTube, Facebook Video kana WhatsApp panzvimbo pevhidhiyo yakakura.',
     adminSocialLinks: 'Malink eMinistry',
     adminPinSecurity: 'Shandura PIN yeHofisi',
+    adminGalleryTitle: 'Kutarira Mifananidzo yeGallery',
+    adminUploadGalleryPhoto: 'Isa Mufananidzo Mutsva',
+    adminReplacePhotoBtn: 'Tsiva Mufananidzo',
+    adminSetHeroBtn: 'Ita Hero Banner',
+    adminActiveHero: 'Hero Banner',
+    adminResetGallery: 'Dzorera Mifananidzo',
     saveChanges: 'Chengetedza',
     savedToast: 'Zvakachengetedzwa',
     deleteBtn: 'Bvisa',
+    editBtn: 'Gadzirisa',
     hideBtn: 'Viga',
     publishBtn: 'Buritsa',
     newPinLabel: 'PIN Itsva (4–12 Nhamba)',
@@ -310,12 +482,14 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
 
 export function formatEventCategory(category: EventCategory, lang: Language): string {
   const labels: Record<EventCategory, { en: string; sn: string }> = {
-    pungwe: { en: 'All-Night Pungwe', sn: 'Pungwe yeHusiku' },
+    annual_seminar: { en: 'Annual Seminar', sn: 'Semina yeGore' },
+    main_conference: { en: 'Main International Conference', sn: 'Musangano Mukuru weGore' },
+    all_night: { en: 'All Night Prayer', sn: 'Munamato weHusiku' },
     prayer_rally: { en: 'Prayer Rally', sn: 'Musangano weMinamato' },
     crusade: { en: 'Crusade', sn: 'Crusade yeVhangeri' },
     sunday_ministration: { en: 'Sunday Ministration', sn: 'Kushumira kweSvondo' },
   };
-  return labels[category][lang];
+  return (labels[category] ?? labels.all_night)[lang];
 }
 
 export function formatSongLanguage(songLang: SongLanguage, lang: Language): string {
@@ -325,4 +499,20 @@ export function formatSongLanguage(songLang: SongLanguage, lang: Language): stri
     bilingual: { en: 'Bilingual', sn: 'ChiShona & Chirungu' },
   };
   return labels[songLang][lang];
+}
+
+export function formatMemberRole(role: MemberRole, lang: Language): string {
+  if (lang === 'en') return role;
+  const snMap: Record<MemberRole, string> = {
+    Vocalist: 'Muimbi (Vocalist)',
+    Instrumentalist: 'Muridzi weZviridzwa',
+    'Media Coordinator': 'Murongi weMedia',
+    'Content Creator': 'Mugadziri weZvinyorwa',
+    'Social Media Manager': 'Mutariri weSocial Media',
+    'Audio-Visual Tech': 'Audio-Visual Tech',
+    'Photographer/Videographer': 'Mutori weMifananidzo',
+    'Information Officer': 'Mukuru weNhau',
+    'Training/Youth Mentor': 'Murairidzi weVechidiki',
+  };
+  return snMap[role] ?? role;
 }
