@@ -16,6 +16,8 @@ import {
   Share2,
   Trash2,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { AppLauncher } from '@capacitor/app-launcher';
 import { formatSongLanguage, type Dictionary } from '../i18n';
 import type { Language, SetlistItem, SongLanguage, WorshipSong } from '../types';
 import { getVideoLinkMeta } from '../utils/videoLinks';
@@ -26,9 +28,44 @@ interface Props {
   songs: WorshipSong[];
 }
 
-const RCZ_HYMN_PLAY_URL = 'https://play.google.com/store/apps/details?id=io.tatenda.rcz';
-const RCZ_HYMN_INTENT_URL =
-  'intent://#Intent;package=io.tatenda.rcz;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dio.tatenda.rcz;end';
+type RczHymnPackageId = 'io.tatenda.rcz' | 'com.widran.rczhymns';
+
+interface RczHymnAppOption {
+  packageId: RczHymnPackageId;
+  label: string;
+}
+
+const RCZ_HYMN_APPS: readonly RczHymnAppOption[] = [
+  {
+    packageId: 'io.tatenda.rcz',
+    label: 'RCZ Hymns — Nziyo Dzekereke',
+  },
+  {
+    packageId: 'com.widran.rczhymns',
+    label: 'RCZ Hymns — Nziyo dze Kereke',
+  },
+];
+
+const HYMN_APP_STORAGE_KEY = 'varwi_v1_hymn_app';
+
+function loadPreferredHymnApp(): RczHymnPackageId {
+  try {
+    const raw = localStorage.getItem(HYMN_APP_STORAGE_KEY);
+    if (raw === 'com.widran.rczhymns') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'io.tatenda.rcz';
+}
+
+function getPlayStoreUrl(packageId: RczHymnPackageId): string {
+  return `https://play.google.com/store/apps/details?id=${packageId}`;
+}
+
+function getAndroidIntentUrl(packageId: RczHymnPackageId): string {
+  const fallback = encodeURIComponent(getPlayStoreUrl(packageId));
+  return `intent://#Intent;package=${packageId};S.browser_fallback_url=${fallback};end`;
+}
 
 const SETLIST_STORAGE_KEY = 'varwi_v1_setlist';
 const SETLIST_TITLE_KEY = 'varwi_v1_setlist_title';
@@ -87,9 +124,81 @@ export const SongbookView: React.FC<Props> = ({ lang, t, songs }) => {
   const [korasiTitleInput, setKorasiTitleInput] = useState('');
   const [korasiNoteInput, setKorasiNoteInput] = useState('');
   const [orderCopied, setOrderCopied] = useState(false);
+  const [selectedHymnApp, setSelectedHymnApp] = useState<RczHymnPackageId>(loadPreferredHymnApp);
+  const [hymnLaunchStatus, setHymnLaunchStatus] = useState('');
 
+  const isNative = Capacitor.isNativePlatform();
   const isAndroid =
     typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
+  const handleSelectHymnApp = (pkg: RczHymnPackageId) => {
+    setSelectedHymnApp(pkg);
+    setHymnLaunchStatus('');
+    try {
+      localStorage.setItem(HYMN_APP_STORAGE_KEY, pkg);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleOpenHymnBook = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isNative) return;
+    e.preventDefault();
+    setHymnLaunchStatus('');
+
+    const pkg = selectedHymnApp;
+    const marketUrl = `market://details?id=${pkg}`;
+    const playUrl = getPlayStoreUrl(pkg);
+
+    try {
+      const direct = await AppLauncher.openUrl({ url: pkg });
+      if (direct.completed) return;
+    } catch {
+      // Try android-app URI next
+    }
+
+    try {
+      const androidAppRes = await AppLauncher.openUrl({ url: `android-app://${pkg}` });
+      if (androidAppRes.completed) return;
+    } catch {
+      // Fallback to Google Play Store market link
+    }
+
+    setHymnLaunchStatus(t.hymnBookOpeningToast);
+    window.setTimeout(() => setHymnLaunchStatus(''), 3500);
+
+    try {
+      const marketRes = await AppLauncher.openUrl({ url: marketUrl });
+      if (marketRes.completed) return;
+    } catch {
+      // Fallback to HTTPS Play Store URL
+    }
+
+    try {
+      await AppLauncher.openUrl({ url: playUrl });
+    } catch {
+      window.location.href = playUrl;
+    }
+  };
+
+  const handleOpenPlayStore = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isNative) return;
+    e.preventDefault();
+    const pkg = selectedHymnApp;
+    const marketUrl = `market://details?id=${pkg}`;
+    const playUrl = getPlayStoreUrl(pkg);
+    try {
+      const marketRes = await AppLauncher.openUrl({ url: marketUrl });
+      if (marketRes.completed) return;
+    } catch {
+      // Fallback to HTTPS URL
+    }
+    try {
+      await AppLauncher.openUrl({ url: playUrl });
+    } catch {
+      window.location.href = playUrl;
+    }
+  };
 
   const persistSetlist = (next: SetlistItem[]) => {
     setSetlist(next);
@@ -254,45 +363,96 @@ export const SongbookView: React.FC<Props> = ({ lang, t, songs }) => {
       </div>
 
       {/* RCZ Hymn Book (Nziyo Dzekereke App) Quick-Launch Card */}
-      <section className="rounded-2xl border border-[#D4A72C]/65 bg-gradient-to-br from-[#102542] via-[#132E54] to-[#0D1E36] text-white p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start gap-4 min-w-0">
-          <div className="w-12 h-12 rounded-xl bg-[#D4A72C] text-[#102542] flex items-center justify-center shrink-0">
-            <BookOpen className="w-6 h-6" />
+      <section className="rounded-2xl border border-[#D4A72C]/65 bg-gradient-to-br from-[#102542] via-[#132E54] to-[#0D1E36] text-white p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="w-12 h-12 rounded-xl bg-[#D4A72C] text-[#102542] flex items-center justify-center shrink-0">
+              <BookOpen className="w-6 h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#E5B942]">
+                {t.hymnBookCardEyebrow}
+              </p>
+              <h3 className="mt-0.5 text-lg sm:text-xl font-bold text-white">
+                {t.hymnBookCardTitle}
+              </h3>
+              <p className="mt-1 text-xs sm:text-sm text-slate-200 max-w-2xl">
+                {t.hymnBookCardDesc}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#E5B942]">
-              {t.hymnBookCardEyebrow}
-            </p>
-            <h3 className="mt-0.5 text-lg sm:text-xl font-bold text-white">
-              {t.hymnBookCardTitle}
-            </h3>
-            <p className="mt-1 text-xs sm:text-sm text-slate-200 max-w-2xl">
-              {t.hymnBookCardDesc}
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a
+              href={
+                isNative
+                  ? getPlayStoreUrl(selectedHymnApp)
+                  : isAndroid
+                    ? getAndroidIntentUrl(selectedHymnApp)
+                    : getPlayStoreUrl(selectedHymnApp)
+              }
+              target={isNative || isAndroid ? undefined : '_blank'}
+              rel={isNative || isAndroid ? undefined : 'noopener noreferrer'}
+              onClick={(e) => void handleOpenHymnBook(e)}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-xs sm:text-sm font-bold hover:bg-[#e0b43b] transition-colors whitespace-nowrap"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>{t.openHymnBookBtn}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+
+            <a
+              href={getPlayStoreUrl(selectedHymnApp)}
+              target={isNative ? undefined : '_blank'}
+              rel={isNative ? undefined : 'noopener noreferrer'}
+              onClick={(e) => void handleOpenPlayStore(e)}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-white/25 bg-white/10 text-white text-xs font-semibold hover:bg-white/15 transition-colors whitespace-nowrap"
+            >
+              <span>{t.openPlayStoreBtn}</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+            </a>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <a
-            href={isAndroid ? RCZ_HYMN_INTENT_URL : RCZ_HYMN_PLAY_URL}
-            target={isAndroid ? undefined : '_blank'}
-            rel={isAndroid ? undefined : 'noopener noreferrer'}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-xs sm:text-sm font-bold hover:bg-[#e0b43b] transition-colors whitespace-nowrap"
+        {/* App Edition Quick Selector */}
+        <div className="pt-3 border-t border-white/15 space-y-2">
+          <p className="text-xs font-medium text-slate-300">
+            {t.hymnBookEditionLabel}
+          </p>
+          <div
+            role="radiogroup"
+            aria-label={t.hymnBookEditionLabel}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
           >
-            <BookOpen className="w-4 h-4" />
-            <span>{t.openHymnBookBtn}</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-
-          <a
-            href={RCZ_HYMN_PLAY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-white/25 bg-white/10 text-white text-xs font-semibold hover:bg-white/15 transition-colors whitespace-nowrap"
-          >
-            <span>{t.openPlayStoreBtn}</span>
-            <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-          </a>
+            {RCZ_HYMN_APPS.map((app) => {
+              const active = selectedHymnApp === app.packageId;
+              return (
+                <button
+                  key={app.packageId}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => handleSelectHymnApp(app.packageId)}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 ${
+                    active
+                      ? 'border-[#D4A72C] bg-[#D4A72C]/20 text-white'
+                      : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold truncate">{app.label}</p>
+                    <p className="text-[11px] font-mono-tabular text-[#E5B942] truncate">
+                      {app.packageId}
+                    </p>
+                  </div>
+                  {active ? <Check className="w-4 h-4 text-[#E5B942] shrink-0" /> : null}
+                </button>
+              );
+            })}
+          </div>
+          {hymnLaunchStatus ? (
+            <p className="text-xs font-medium text-[#E5B942]">{hymnLaunchStatus}</p>
+          ) : null}
         </div>
       </section>
 

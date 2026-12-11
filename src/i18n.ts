@@ -70,6 +70,8 @@ export interface Dictionary {
   hymnBookCardEyebrow: string;
   hymnBookCardTitle: string;
   hymnBookCardDesc: string;
+  hymnBookEditionLabel: string;
+  hymnBookOpeningToast: string;
   openHymnBookBtn: string;
   openPlayStoreBtn: string;
   setlistHeading: string;
@@ -270,6 +272,8 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     hymnBookCardEyebrow: 'Reformed Church in Zimbabwe · Official Hymnal',
     hymnBookCardTitle: 'Open RCZ Hymn Book (Nziyo Dzekereke App)',
     hymnBookCardDesc: 'Launch Nziyo Dzekereke (Hymns 1–270) straight from your Android phone or install via Google Play.',
+    hymnBookEditionLabel: 'Select installed RCZ Hymn Book edition:',
+    hymnBookOpeningToast: 'Selected app not found — opening Google Play Store...',
     openHymnBookBtn: 'Open RCZ Hymn Book',
     openPlayStoreBtn: 'Google Play Store',
     setlistHeading: 'Service Setlist Builder (Order of Worship)',
@@ -464,6 +468,8 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     hymnBookCardEyebrow: 'Reformed Church in Zimbabwe · Bhuku reNziyo',
     hymnBookCardTitle: 'Vhura Bhuku reNziyo dzeRCZ (Nziyo Dzekereke App)',
     hymnBookCardDesc: 'Vhura Nziyo Dzekereke (Rwiyo 1–270) pafoni yako yeAndroid kana kutora paGoogle Play.',
+    hymnBookEditionLabel: 'Sarudza bhuku reNziyo riri pafoni yako:',
+    hymnBookOpeningToast: 'App haina kuwanikwa — kuvhura Google Play Store...',
     openHymnBookBtn: 'Vhura RCZ Hymn Book',
     openPlayStoreBtn: 'Google Play Store',
     setlistHeading: 'Urongwa hweNdzimbo dzeSvondo (Setlist Builder)',

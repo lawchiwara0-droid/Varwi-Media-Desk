@@ -38,6 +38,7 @@ jobs:
           printf '{"appId":"zw.co.rcz.varwimedia","appName":"Varwi Media Desk","webDir":"dist"}' > capacitor.config.json
           npx cap add android
           npx cap sync android
+          node -e "const fs=require('fs'); const p='android/app/src/main/AndroidManifest.xml'; let m=fs.readFileSync(p,'utf8'); if(!m.includes('io.tatenda.rcz')){ m=m.replace('</manifest>', '  <queries>\n    <package android:name=\"io.tatenda.rcz\" />\n    <package android:name=\"com.widran.rczhymns\" />\n  </queries>\n</manifest>'); fs.writeFileSync(p,m); }"
           node -e "const fs=require('fs'); fs.appendFileSync('android/build.gradle', '\nsubprojects { configurations.all { resolutionStrategy.eachDependency { if (it.requested.group == \"org.jetbrains.kotlin\") it.useVersion \"1.8.22\" } } }\n');"
           cd android
           chmod +x gradlew
