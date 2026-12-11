@@ -89,6 +89,23 @@ export const MEMBER_ROLES = [
 
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
+export const FUNCTIONAL_DEPARTMENTS = [
+  'Vocals / Choir',
+  'Band / Instrumentalists',
+  'Uniforms & Welfare',
+  'Media & Information',
+  'Logistics & Food Budget',
+] as const;
+
+export type FunctionalDepartment = (typeof FUNCTIONAL_DEPARTMENTS)[number];
+
+export function inferDepartmentFromRole(role: MemberRole): FunctionalDepartment {
+  if (role === 'Vocalist') return 'Vocals / Choir';
+  if (role === 'Instrumentalist') return 'Band / Instrumentalists';
+  if (role === 'Training/Youth Mentor') return 'Uniforms & Welfare';
+  return 'Media & Information';
+}
+
 export const CONGREGATION_PRESETS = [
   'Harare',
   'Jichidza',
@@ -124,6 +141,7 @@ export interface MemberProfile {
   mufundisiNameContact?: string;
   chairpersonNameContact?: string;
   role: MemberRole;
+  department?: FunctionalDepartment;
   phone: string;
   verifiedDec2026?: boolean;
   subscriptionTier?: SubscriptionTier;
@@ -135,12 +153,23 @@ export interface MemberProfile {
   authorId: string;
 }
 
+export interface ExecutiveCommitteeMember {
+  id: string;
+  roleTitle: string;
+  roleTitleShona: string;
+  name: string;
+  phone: string;
+  hub: string;
+  note?: string;
+}
+
 export interface MinistrySettings {
   whatsappChannelUrl: string;
   youtubeUrl: string;
   facebookUrl: string;
   tiktokUrl: string;
   customHubs?: string[];
+  membershipBenchmark?: number;
 }
 
 export type FlyerTemplateId = 'royal_navy' | 'dawn_worship' | 'clean_poster';

@@ -310,6 +310,17 @@
           ],
           "description": "Department / Ministry role."
         },
+        "department": {
+          "type": "string",
+          "enum": [
+            "Vocals / Choir",
+            "Band / Instrumentalists",
+            "Uniforms & Welfare",
+            "Media & Information",
+            "Logistics & Food Budget"
+          ],
+          "description": "Functional Ministry Department."
+        },
         "phone": {
           "type": "string",
           "minLength": 5,
@@ -425,6 +436,10 @@
         "customHubs": {
           "type": "array",
           "description": "Additional admin-configured regional hubs (e.g., Bulawayo Hub, Diaspora Hub)."
+        },
+        "membershipBenchmark": {
+          "type": "number",
+          "description": "Official tentative Praise & Worship membership benchmark (default 79)."
         },
         "updatedBy": {
           "type": "string",

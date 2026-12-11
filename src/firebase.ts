@@ -27,10 +27,13 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   BUILDING_PLEDGE_OPTIONS,
+  FUNCTIONAL_DEPARTMENTS,
+  inferDepartmentFromRole,
   inferRegionalHub,
   MEMBER_ROLES,
   type BuildingPledgeStatus,
   type EventCategory,
+  type FunctionalDepartment,
   type MemberProfile,
   type MemberRole,
   type MinistryEvent,
@@ -173,6 +176,16 @@ function normalizeBuildingPledgeStatus(raw: unknown): BuildingPledgeStatus {
   return 'Not Started';
 }
 
+function normalizeDepartment(raw: unknown, role: MemberRole): FunctionalDepartment {
+  if (
+    typeof raw === 'string' &&
+    (FUNCTIONAL_DEPARTMENTS as readonly string[]).includes(raw)
+  ) {
+    return raw as FunctionalDepartment;
+  }
+  return inferDepartmentFromRole(role);
+}
+
 // --- One-time public & admin reads ---
 export async function fetchPublicEvents(): Promise<MinistryEvent[]> {
   try {
@@ -274,6 +287,7 @@ export async function fetchCloudMembers(): Promise<MemberProfile[]> {
     return snap.docs.map((d) => {
       const data = d.data();
       const congregation = String(data.congregation || 'Harare');
+      const role = normalizeRole(data.role);
       return {
         id: d.id,
         fullName: String(data.fullName || ''),
@@ -283,7 +297,8 @@ export async function fetchCloudMembers(): Promise<MemberProfile[]> {
         rHuru: data.rHuru ? String(data.rHuru) : '',
         mufundisiNameContact: data.mufundisiNameContact ? String(data.mufundisiNameContact) : '',
         chairpersonNameContact: data.chairpersonNameContact ? String(data.chairpersonNameContact) : '',
-        role: normalizeRole(data.role),
+        role,
+        department: normalizeDepartment(data.department, role),
         phone: String(data.phone || ''),
         verifiedDec2026: Boolean(data.verifiedDec2026),
         subscriptionTier: normalizeSubscriptionTier(data.subscriptionTier),
@@ -308,12 +323,18 @@ export async function fetchMinistrySettings(): Promise<MinistrySettings | null> 
     const customHubs = Array.isArray(data.customHubs)
       ? data.customHubs.filter((h): h is string => typeof h === 'string' && h.trim().length >= 2)
       : [];
+    const rawBench = Number(data.membershipBenchmark);
+    const membershipBenchmark =
+      Number.isFinite(rawBench) && rawBench >= 1 && rawBench <= 10000
+        ? Math.round(rawBench)
+        : 79;
     return {
       whatsappChannelUrl: String(data.whatsappChannelUrl || ''),
       youtubeUrl: String(data.youtubeUrl || ''),
       facebookUrl: String(data.facebookUrl || ''),
       tiktokUrl: String(data.tiktokUrl || ''),
       customHubs,
+      membershipBenchmark,
     };
   } catch (error) {
     console.warn('Settings fetch fallback to defaults:', error);
@@ -443,6 +464,7 @@ export async function createCloudMember(
   if (!uid) throw new Error('Authentication required');
   const id = makeDocId('mem');
   const path = `members/${id}`;
+  const role = normalizeRole(input.role);
   const payload = {
     fullName: clampStr(input.fullName, 120, 'Team Member'),
     sex: input.sex === 'F' ? ('F' as const) : ('M' as const),
@@ -451,7 +473,8 @@ export async function createCloudMember(
     rHuru: clampStr(input.rHuru || '', 120, ''),
     mufundisiNameContact: clampStr(input.mufundisiNameContact || '', 140, ''),
     chairpersonNameContact: clampStr(input.chairpersonNameContact || '', 140, ''),
-    role: normalizeRole(input.role),
+    role,
+    department: normalizeDepartment(input.department, role),
     phone: clampStr(input.phone, 32, '+2630000000'),
     verifiedDec2026: Boolean(input.verifiedDec2026),
     subscriptionTier: normalizeSubscriptionTier(input.subscriptionTier),
@@ -474,6 +497,7 @@ export async function createCloudMember(
       mufundisiNameContact: payload.mufundisiNameContact,
       chairpersonNameContact: payload.chairpersonNameContact,
       role: payload.role,
+      department: payload.department,
       verifiedDec2026: payload.verifiedDec2026,
       subscriptionTier: payload.subscriptionTier,
       subscriptionPaid2027: payload.subscriptionPaid2027,
@@ -493,6 +517,7 @@ export async function updateCloudMember(
   input: Omit<MemberProfile, 'id' | 'authorId'>,
 ): Promise<void> {
   const path = `members/${memberId}`;
+  const role = normalizeRole(input.role);
   try {
     await updateDoc(doc(db, 'members', memberId), {
       fullName: clampStr(input.fullName, 120, 'Team Member'),
@@ -502,7 +527,8 @@ export async function updateCloudMember(
       rHuru: clampStr(input.rHuru || '', 120, ''),
       mufundisiNameContact: clampStr(input.mufundisiNameContact || '', 140, ''),
       chairpersonNameContact: clampStr(input.chairpersonNameContact || '', 140, ''),
-      role: normalizeRole(input.role),
+      role,
+      department: normalizeDepartment(input.department, role),
       phone: clampStr(input.phone, 32, '+2630000000'),
       verifiedDec2026: Boolean(input.verifiedDec2026),
       subscriptionTier: normalizeSubscriptionTier(input.subscriptionTier),
@@ -598,6 +624,11 @@ export async function saveCloudMinistrySettings(settings: MinistrySettings): Pro
     .map((h) => clampStr(h, 80))
     .filter((h) => h.length >= 2)
     .slice(0, 20);
+  const rawBench = Number(settings.membershipBenchmark);
+  const membershipBenchmark =
+    Number.isFinite(rawBench) && rawBench >= 1 && rawBench <= 10000
+      ? Math.round(rawBench)
+      : 79;
   try {
     await setDoc(
       doc(db, 'settings', 'ministry'),
@@ -607,6 +638,7 @@ export async function saveCloudMinistrySettings(settings: MinistrySettings): Pro
         facebookUrl: clampStr(settings.facebookUrl, 300, ''),
         tiktokUrl: clampStr(settings.tiktokUrl, 300, ''),
         customHubs: cleanCustomHubs,
+        membershipBenchmark,
         updatedBy: uid,
         updatedAt: serverTimestamp(),
       },

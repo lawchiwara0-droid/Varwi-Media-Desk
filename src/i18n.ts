@@ -180,6 +180,28 @@ export interface Dictionary {
   bulkAddPlaceholder: string;
   bulkImportBtn: string;
   noMembersFound: string;
+  // Benchmark, Executive Committee & Functional Departments
+  benchmarkCardTitle: string;
+  benchmarkProgressSuffix: string;
+  benchmarkSubsTitle: string;
+  benchmarkSubsDueNote: string;
+  benchmarkUniformTitle: string;
+  benchmarkUniformNote: string;
+  execHeading: string;
+  execSubheading: string;
+  execAddBtn: string;
+  execResetBtn: string;
+  execRoleFieldLabel: string;
+  execNameFieldLabel: string;
+  execPhoneFieldLabel: string;
+  execHubFieldLabel: string;
+  execNoteFieldLabel: string;
+  execNewRolePlaceholder: string;
+  execNewNamePlaceholder: string;
+  execNewNotePlaceholder: string;
+  allDepartmentsLabel: string;
+  departmentLabel: string;
+  uniformWelfareHint: string;
   // Prayer Wall & Media Desk
   prayerHeading: string;
   prayerSubheading: string;
@@ -237,6 +259,10 @@ export interface Dictionary {
   updatePinBtn: string;
   cloudSyncHint: string;
   cloudSyncActive: string;
+  adminBenchmarkTitle: string;
+  adminBenchmarkDesc: string;
+  adminBenchmarkLabel: string;
+  adminBenchmarkSaveBtn: string;
 }
 
 export const TRANSLATIONS: Record<Language, Dictionary> = {
@@ -423,6 +449,29 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
       'Tatenda Moyo, M, +263771234567, Masvingo Hub, Jichidza, Vocalist\nChipo Shumba, F, +263712345678, Harare Hub, Harare, Media Coordinator',
     bulkImportBtn: 'Import Members',
     noMembersFound: 'No team members matched your filters.',
+    benchmarkCardTitle: '31 Dec 2026 Continuous Verification Progress',
+    benchmarkProgressSuffix: 'Target Benchmark',
+    benchmarkSubsTitle: '2027 Subscription Paid ($20 / $10)',
+    benchmarkSubsDueNote: 'Due 30 Jan 2027',
+    benchmarkUniformTitle: 'Uniform Ready',
+    benchmarkUniformNote: 'Ladies chitenge & Gents blazers via Mr. Mataruse',
+    execHeading: 'Executive Committee (Komiti yeVarwi)',
+    execSubheading:
+      'Current ministry leadership ahead of the February 2027 Seminar Executive Elections — tap Edit on any card to update names, contacts, or transition notes.',
+    execAddBtn: '+ Add Committee Role',
+    execResetBtn: 'Reset Defaults',
+    execRoleFieldLabel: 'Committee Role',
+    execNameFieldLabel: 'Leader Full Name',
+    execPhoneFieldLabel: 'Phone / WhatsApp',
+    execHubFieldLabel: 'Regional Hub',
+    execNoteFieldLabel: 'Portfolio / Election Note',
+    execNewRolePlaceholder: 'e.g. Assistant Secretary or Logistics Lead',
+    execNewNamePlaceholder: 'e.g. Mr. / Mrs. Full Name',
+    execNewNotePlaceholder: 'e.g. Portfolio responsibilities or Feb 2027 election note',
+    allDepartmentsLabel: 'All Departments',
+    departmentLabel: 'Functional Department',
+    uniformWelfareHint:
+      'Tracks Ladies chitenge material collection & Gents black shirt, black trousers & beige blazers coordinated via Mr. Mataruse.',
     prayerHeading: 'Prayer Wall & Media Desk',
     prayerSubheading: 'Minamato neKubatana — stand in agreement with saints worldwide.',
     tabPrayerWall: 'Prayer Wall',
@@ -478,6 +527,11 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     updatePinBtn: 'Update PIN',
     cloudSyncHint: 'Sign in with Google above to publish updates globally to Cloud Firestore; offline edits save locally.',
     cloudSyncActive: 'Cloud Firestore sync active for verified admin.',
+    adminBenchmarkTitle: 'Membership Verification Benchmark',
+    adminBenchmarkDesc:
+      'Official tentative Praise & Worship membership target (default 79) shown on the Members verification progress bar.',
+    adminBenchmarkLabel: 'Target Verified Members',
+    adminBenchmarkSaveBtn: 'Save Target',
   },
   sn: {
     brandShort: 'RCZ · Varwi Media',
@@ -662,6 +716,29 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
       'Tatenda Moyo, M, +263771234567, Masvingo Hub, Jichidza, Vocalist\nChipo Shumba, F, +263712345678, Harare Hub, Harare, Media Coordinator',
     bulkImportBtn: 'Pinza Nhengo Dzose',
     noMembersFound: 'Hapana nhengo yawanikwa pane zvawatsvaga.',
+    benchmarkCardTitle: '31 Dec 2026 Continuous Verification Progress',
+    benchmarkProgressSuffix: 'Taridziro yeNhengo',
+    benchmarkSubsTitle: '2027 Subscription Paid ($20 / $10)',
+    benchmarkSubsDueNote: 'Zuva rekupedzisira 30 Ndira 2027',
+    benchmarkUniformTitle: 'Uniform Ready',
+    benchmarkUniformNote: 'Chitenge cheMadzimai neBlazers dzeVarume via Mr. Mataruse',
+    execHeading: 'Komiti yeVarwi (Executive Committee)',
+    execSubheading:
+      'Vatungamiriri veKomiti pamberi pesarudzo dzeSeminar yaKukadzi 2027 — baya Edit kugadzirisa zita, nhamba, kana mashoko.',
+    execAddBtn: '+ Wedzera Chigaro cheKomiti',
+    execResetBtn: 'Dzorera Komiti',
+    execRoleFieldLabel: 'Chigaro muKomiti',
+    execNameFieldLabel: 'Zita reMutungamiriri',
+    execPhoneFieldLabel: 'Foni / WhatsApp',
+    execHubFieldLabel: 'Regional Hub',
+    execNoteFieldLabel: 'Basa / Mashoko eSarudzo',
+    execNewRolePlaceholder: 'semuenzaniso: Assistant Secretary kana Logistics Lead',
+    execNewNamePlaceholder: 'semuenzaniso: Mr. / Mrs. Zita Rakazara',
+    execNewNotePlaceholder: 'semuenzaniso: Basa muKomiti kana sarudzo dzaKukadzi 2027',
+    allDepartmentsLabel: 'Zvikamu Zvose',
+    departmentLabel: 'Chikamu cheBasa (Department)',
+    uniformWelfareHint:
+      'Kunyorera chitenge cheMadzimai nehembe/bhurukwa/beige blazers dzeVarume kuburikidza naMr. Mataruse.',
     prayerHeading: 'Rusvingo rweMinamato neHofisi',
     prayerSubheading: 'Minamato neKubatana — ngatinyengeteranei muna Kristu pasi rose.',
     tabPrayerWall: 'Minamato neUchapupu',
@@ -717,6 +794,11 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
     updatePinBtn: 'Chengetedza PIN',
     cloudSyncHint: 'Pinda neGoogle pamusoro kuti zviende paCloud Firestore; zvimwe zvinochengetwa pafoni.',
     cloudSyncActive: 'Cloud Firestore yakabatana kune admin.',
+    adminBenchmarkTitle: 'Chiyero cheNhengo (Verification Benchmark)',
+    adminBenchmarkDesc:
+      'Huwandu hwenhengo dzinotarisirwa paRegister (default 79) hunoonekwa paMembers tab.',
+    adminBenchmarkLabel: 'Huwandu hweNhengo (Target)',
+    adminBenchmarkSaveBtn: 'Chengetedza Target',
   },
 };
 

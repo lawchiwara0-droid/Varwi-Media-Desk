@@ -13,6 +13,7 @@ import {
 import {
   DEFAULT_SETTINGS,
   SEED_EVENTS,
+  SEED_EXECUTIVE_COMMITTEE,
   SEED_GALLERY,
   SEED_MEMBERS,
   SEED_PRAYERS,
@@ -46,7 +47,9 @@ import { TRANSLATIONS } from './i18n';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   DEFAULT_REGIONAL_HUBS,
+  inferDepartmentFromRole,
   inferRegionalHub,
+  type ExecutiveCommitteeMember,
   type GalleryPhoto,
   type Language,
   type MemberProfile,
@@ -76,6 +79,7 @@ const STORAGE_KEYS = {
   gallery: 'varwi_v1_gallery',
   settings: 'varwi_v1_settings',
   pin: 'varwi_v1_admin_pin',
+  execCommittee: 'varwi_v1_exec_committee',
 };
 
 function loadCached<T>(key: string, fallback: T): T {
@@ -150,6 +154,8 @@ function migrateCachedMembers(raw: MemberProfile[]): MemberProfile[] {
       ...m,
       sex: m.sex || seed?.sex,
       hub: m.hub || seed?.hub || inferRegionalHub(m.congregation),
+      role: m.role,
+      department: m.department || seed?.department || inferDepartmentFromRole(m.role),
       rHuru: m.rHuru ?? seed?.rHuru ?? '',
       mufundisiNameContact: m.mufundisiNameContact ?? seed?.mufundisiNameContact ?? '',
       chairpersonNameContact: m.chairpersonNameContact ?? seed?.chairpersonNameContact ?? '',
@@ -217,6 +223,12 @@ export default function App() {
   }));
   const [adminPin, setAdminPin] = useState<string>(() =>
     loadCached<string>(STORAGE_KEYS.pin, '1234'),
+  );
+  const [execCommittee, setExecCommittee] = useState<ExecutiveCommitteeMember[]>(() =>
+    loadCached<ExecutiveCommitteeMember[]>(
+      STORAGE_KEYS.execCommittee,
+      SEED_EXECUTIVE_COMMITTEE,
+    ),
   );
   const [logoUrl, setLogoUrl] = useState<string>(() => {
     const cachedLogo = loadCached<string>(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL);
@@ -299,6 +311,8 @@ export default function App() {
           facebookUrl: cloudSettings.facebookUrl || DEFAULT_SETTINGS.facebookUrl,
           tiktokUrl: cloudSettings.tiktokUrl || DEFAULT_SETTINGS.tiktokUrl,
           customHubs: cloudSettings.customHubs || [],
+          membershipBenchmark:
+            cloudSettings.membershipBenchmark ?? DEFAULT_SETTINGS.membershipBenchmark ?? 79,
         };
         setSettings(mergedSettings);
         saveCached(STORAGE_KEYS.settings, mergedSettings);
@@ -631,6 +645,16 @@ export default function App() {
     }
   };
 
+  const handleSaveExecCommittee = (next: ExecutiveCommitteeMember[]) => {
+    setExecCommittee(next);
+    saveCached(STORAGE_KEYS.execCommittee, next);
+  };
+
+  const handleResetExecCommittee = () => {
+    setExecCommittee(SEED_EXECUTIVE_COMMITTEE);
+    saveCached(STORAGE_KEYS.execCommittee, SEED_EXECUTIVE_COMMITTEE);
+  };
+
   const availableHubs = Array.from(
     new Set<string>([
       ...DEFAULT_REGIONAL_HUBS,
@@ -770,6 +794,10 @@ export default function App() {
             t={t}
             members={members}
             hubs={availableHubs}
+            membershipBenchmark={settings.membershipBenchmark ?? 79}
+            execCommittee={execCommittee}
+            onSaveExecCommittee={handleSaveExecCommittee}
+            onResetExecCommittee={handleResetExecCommittee}
             onAddMember={handleAddMember}
             onBulkAddMembers={handleBulkAddMembers}
             onUpdateMember={handleUpdateMember}

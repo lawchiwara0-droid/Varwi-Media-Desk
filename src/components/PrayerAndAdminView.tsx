@@ -13,6 +13,7 @@ import {
   Send,
   ShieldCheck,
   Star,
+  Target,
   Trash2,
   Unlock,
   Upload,
@@ -158,6 +159,9 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   const [facebookUrl, setFacebookUrl] = useState(settings.facebookUrl);
   const [tiktokUrl, setTiktokUrl] = useState(settings.tiktokUrl);
   const [newHubName, setNewHubName] = useState('');
+  const [benchmarkInput, setBenchmarkInput] = useState<string>(
+    String(settings.membershipBenchmark ?? 79),
+  );
   const [newPin, setNewPin] = useState('');
 
   const flashFeedback = (msg: string) => {
@@ -233,6 +237,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
       setYoutubeUrl(settings.youtubeUrl);
       setFacebookUrl(settings.facebookUrl);
       setTiktokUrl(settings.tiktokUrl);
+      setBenchmarkInput(String(settings.membershipBenchmark ?? 79));
     } else {
       setPinError(t.invalidPinError);
     }
@@ -343,11 +348,26 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   const handleSaveLinks = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSaveSettings({
+      ...settings,
       whatsappChannelUrl: whatsappUrl.trim(),
       youtubeUrl: youtubeUrl.trim(),
       facebookUrl: facebookUrl.trim(),
       tiktokUrl: tiktokUrl.trim(),
       customHubs: settings.customHubs || [],
+      membershipBenchmark: settings.membershipBenchmark ?? 79,
+    });
+    flashFeedback(t.savedToast);
+  };
+
+  const handleSaveBenchmark = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number.parseInt(benchmarkInput, 10);
+    const clamped =
+      Number.isFinite(parsed) && parsed >= 1 ? Math.min(10000, parsed) : 79;
+    setBenchmarkInput(String(clamped));
+    await onSaveSettings({
+      ...settings,
+      membershipBenchmark: clamped,
     });
     flashFeedback(t.savedToast);
   };
@@ -1215,8 +1235,50 @@ export const PrayerAndAdminView: React.FC<Props> = ({
               </button>
             </form>
 
-            {/* Admin PIN Security, Regional Hubs & Prayer Moderation */}
+            {/* Admin PIN Security, Benchmark Target, Regional Hubs & Prayer Moderation */}
             <div className="space-y-6">
+              {/* 79-Member Verification Benchmark Manager */}
+              <form
+                onSubmit={(e) => void handleSaveBenchmark(e)}
+                className="rounded-2xl border border-[#D4A72C]/45 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5"
+              >
+                <div>
+                  <h4 className="text-base font-bold text-[#102542] dark:text-slate-100 flex items-center gap-2">
+                    <Target className="w-4 h-4 text-[#D4A72C]" />
+                    <span>{t.adminBenchmarkTitle}</span>
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {t.adminBenchmarkDesc}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                  <div className="flex-1">
+                    <label
+                      htmlFor="admin-benchmark-input"
+                      className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1"
+                    >
+                      {t.adminBenchmarkLabel}
+                    </label>
+                    <input
+                      id="admin-benchmark-input"
+                      type="number"
+                      min={1}
+                      max={10000}
+                      required
+                      value={benchmarkInput}
+                      onChange={(e) => setBenchmarkInput(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm font-mono-tabular text-[#102542] dark:text-slate-100"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#D4A72C] text-[#102542] text-xs font-bold hover:bg-[#e0b43b] whitespace-nowrap"
+                  >
+                    {t.adminBenchmarkSaveBtn}
+                  </button>
+                </div>
+              </form>
+
               {/* Regional Hubs Manager */}
               <div className="rounded-2xl border border-[#D4A72C]/45 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5">
                 <div>

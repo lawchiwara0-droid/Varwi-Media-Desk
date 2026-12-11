@@ -1,12 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
   ClipboardPaste,
   MessageCircle,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
   UserCheck,
   UserX,
@@ -16,9 +20,13 @@ import { formatMemberRole, type Dictionary } from '../i18n';
 import {
   BUILDING_PLEDGE_OPTIONS,
   CONGREGATION_PRESETS,
+  FUNCTIONAL_DEPARTMENTS,
+  inferDepartmentFromRole,
   inferRegionalHub,
   MEMBER_ROLES,
   type BuildingPledgeStatus,
+  type ExecutiveCommitteeMember,
+  type FunctionalDepartment,
   type Language,
   type MemberProfile,
   type MemberRole,
@@ -31,6 +39,10 @@ interface Props {
   t: Dictionary;
   members: MemberProfile[];
   hubs: string[];
+  membershipBenchmark: number;
+  execCommittee: ExecutiveCommitteeMember[];
+  onSaveExecCommittee: (next: ExecutiveCommitteeMember[]) => void;
+  onResetExecCommittee: () => void;
   onAddMember: (member: Omit<MemberProfile, 'id' | 'authorId'>) => Promise<void>;
   onBulkAddMembers: (members: Array<Omit<MemberProfile, 'id' | 'authorId'>>) => Promise<void>;
   onUpdateMember: (id: string, member: Omit<MemberProfile, 'id' | 'authorId'>) => Promise<void>;
@@ -75,6 +87,18 @@ function isRoleToken(token: string): boolean {
   );
 }
 
+function matchDepartment(raw: string): FunctionalDepartment | null {
+  const lower = raw.trim().toLowerCase();
+  const exact = FUNCTIONAL_DEPARTMENTS.find((d) => d.toLowerCase() === lower);
+  if (exact) return exact;
+  if (/vocal|choir/.test(lower)) return 'Vocals / Choir';
+  if (/band|instrument/.test(lower)) return 'Band / Instrumentalists';
+  if (/uniform|welfare|chitenge|blazer|mataruse/.test(lower)) return 'Uniforms & Welfare';
+  if (/media|info|photo|video|content|audio|visual/.test(lower)) return 'Media & Information';
+  if (/logistic|food|budget|catering|transport/.test(lower)) return 'Logistics & Food Budget';
+  return null;
+}
+
 function parseBulkLines(
   text: string,
   availableHubs: string[],
@@ -98,6 +122,7 @@ function parseBulkLines(
     let phone = '';
     let hub = '';
     let role: MemberRole = 'Vocalist';
+    let department: FunctionalDepartment | null = null;
     let congregation = '';
     let isActive = true;
 
@@ -125,6 +150,11 @@ function parseBulkLines(
         isActive = token.toLowerCase() === 'active';
         continue;
       }
+      const matchedDept = matchDepartment(token);
+      if (!department && matchedDept) {
+        department = matchedDept;
+        continue;
+      }
       if (isRoleToken(token)) {
         role = matchRole(token);
         continue;
@@ -150,6 +180,7 @@ function parseBulkLines(
       mufundisiNameContact: '',
       chairpersonNameContact: '',
       role,
+      department: department || inferDepartmentFromRole(role),
       phone,
       verifiedDec2026: false,
       subscriptionTier: 'working_20',
@@ -196,6 +227,7 @@ function formatRegisterForWhatsApp(data: {
   chairpersonNameContact?: string;
   phone: string;
   role: MemberRole;
+  department?: FunctionalDepartment;
   verifiedDec2026?: boolean;
   subscriptionTier?: SubscriptionTier;
   subscriptionPaid2027?: boolean;
@@ -204,6 +236,7 @@ function formatRegisterForWhatsApp(data: {
   buildingPledgeStatus?: BuildingPledgeStatus;
 }): string {
   const hubName = data.hub || inferRegionalHub(data.congregation);
+  const deptName = data.department || inferDepartmentFromRole(data.role);
   const tierText =
     data.subscriptionTier === 'student_10' ? '$10 Student' : '$20 Working Class';
   return [
@@ -215,7 +248,7 @@ function formatRegisterForWhatsApp(data: {
     `4) *R/Huru (Presbytery / Circuit):* ${data.rHuru || '[Your Presbytery / Circuit]'}`,
     `5) *Mufundisi (Minister) Name & Contact:* ${data.mufundisiNameContact || '[Name & Phone]'}`,
     `   *Chairperson Name & Contact:* ${data.chairpersonNameContact || '[Name & Phone]'}`,
-    `   *Member Phone / WhatsApp & Role:* ${data.phone || '[Phone]'} · ${data.role}`,
+    `   *Member Phone / WhatsApp & Role:* ${data.phone || '[Phone]'} · ${data.role} (${deptName})`,
     '',
     '*Standing & Readiness Checklist:*',
     `• Verified by 31 Dec 2026: ${data.verifiedDec2026 ? 'Yes' : 'Pending'}`,
@@ -231,6 +264,10 @@ export const MembersDirectoryView: React.FC<Props> = ({
   t,
   members,
   hubs,
+  membershipBenchmark,
+  execCommittee,
+  onSaveExecCommittee,
+  onResetExecCommittee,
   onAddMember,
   onBulkAddMembers,
   onUpdateMember,
@@ -238,6 +275,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [hubFilter, setHubFilter] = useState<string>('all');
+  const [deptFilter, setDeptFilter] = useState<FunctionalDepartment | 'all'>('all');
   const [congFilter, setCongFilter] = useState<string>('all');
   const [roleFilter, setRoleFilter] = useState<MemberRole | 'all'>('all');
   const [activeOnly, setActiveOnly] = useState(false);
@@ -254,6 +292,8 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const [mufundisiNameContact, setMufundisiNameContact] = useState('');
   const [chairpersonNameContact, setChairpersonNameContact] = useState('');
   const [role, setRole] = useState<MemberRole>('Vocalist');
+  const [department, setDepartment] = useState<FunctionalDepartment>('Vocals / Choir');
+  const [departmentManual, setDepartmentManual] = useState(false);
   const [phone, setPhone] = useState('');
   const [verifiedDec2026, setVerifiedDec2026] = useState(true);
   const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>('working_20');
@@ -263,6 +303,16 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const [buildingPledgeStatus, setBuildingPledgeStatus] =
     useState<BuildingPledgeStatus>('Pledged');
   const [isActive, setIsActive] = useState(true);
+
+  // Executive Committee Showcase State
+  const [execExpanded, setExecExpanded] = useState(true);
+  const [showExecForm, setShowExecForm] = useState(false);
+  const [editingExecId, setEditingExecId] = useState<string | null>(null);
+  const [execRoleTitle, setExecRoleTitle] = useState('');
+  const [execName, setExecName] = useState('');
+  const [execPhone, setExecPhone] = useState('');
+  const [execHub, setExecHub] = useState<string>(hubs[0] || 'Masvingo Hub');
+  const [execNote, setExecNote] = useState('');
 
   // Bulk Paste state
   const [showBulk, setShowBulk] = useState(false);
@@ -283,9 +333,13 @@ export const MembersDirectoryView: React.FC<Props> = ({
     const q = searchQuery.trim().toLowerCase();
     return members.filter((m) => {
       const mHub = m.hub || inferRegionalHub(m.congregation);
+      const mDept = m.department || inferDepartmentFromRole(m.role);
       if (activeOnly && !m.isActive) return false;
       if (verifiedOnly && !m.verifiedDec2026) return false;
       if (hubFilter !== 'all' && mHub.toLowerCase() !== hubFilter.toLowerCase()) {
+        return false;
+      }
+      if (deptFilter !== 'all' && mDept !== deptFilter) {
         return false;
       }
       if (congFilter !== 'all' && m.congregation.toLowerCase() !== congFilter.toLowerCase()) {
@@ -296,6 +350,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
       return (
         m.fullName.toLowerCase().includes(q) ||
         mHub.toLowerCase().includes(q) ||
+        mDept.toLowerCase().includes(q) ||
         m.congregation.toLowerCase().includes(q) ||
         (m.rHuru || '').toLowerCase().includes(q) ||
         (m.mufundisiNameContact || '').toLowerCase().includes(q) ||
@@ -304,7 +359,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
         m.phone.toLowerCase().includes(q)
       );
     });
-  }, [members, searchQuery, hubFilter, congFilter, roleFilter, activeOnly, verifiedOnly]);
+  }, [members, searchQuery, hubFilter, deptFilter, congFilter, roleFilter, activeOnly, verifiedOnly]);
 
   const parsedBulkPreview = useMemo(
     () => parseBulkLines(bulkText, hubs),
@@ -326,6 +381,8 @@ export const MembersDirectoryView: React.FC<Props> = ({
     setMufundisiNameContact('');
     setChairpersonNameContact('');
     setRole('Vocalist');
+    setDepartment('Vocals / Choir');
+    setDepartmentManual(false);
     setPhone('');
     setVerifiedDec2026(true);
     setSubscriptionTier('working_20');
@@ -334,6 +391,66 @@ export const MembersDirectoryView: React.FC<Props> = ({
     setUtezoBudgetUpToDate(true);
     setBuildingPledgeStatus('Pledged');
     setIsActive(true);
+  };
+
+  const resetExecForm = () => {
+    setEditingExecId(null);
+    setExecRoleTitle('');
+    setExecName('');
+    setExecPhone('');
+    setExecHub(hubs[0] || 'Masvingo Hub');
+    setExecNote('');
+    setShowExecForm(false);
+  };
+
+  const startEditExec = (item: ExecutiveCommitteeMember) => {
+    setEditingExecId(item.id);
+    setExecRoleTitle(item.roleTitle);
+    setExecName(item.name);
+    setExecPhone(item.phone);
+    setExecHub(item.hub);
+    setExecNote(item.note || '');
+    setExecExpanded(true);
+    setShowExecForm(true);
+  };
+
+  const handleExecSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (execRoleTitle.trim().length < 2 || execName.trim().length < 2) return;
+    if (editingExecId) {
+      const next = execCommittee.map((item) =>
+        item.id === editingExecId
+          ? {
+              ...item,
+              roleTitle: execRoleTitle.trim(),
+              roleTitleShona: item.roleTitle === execRoleTitle.trim() ? item.roleTitleShona : execRoleTitle.trim(),
+              name: execName.trim(),
+              phone: execPhone.trim() || '+263 77 000 0000',
+              hub: execHub.trim() || 'All Regional Hubs',
+              note: execNote.trim() || undefined,
+            }
+          : item,
+      );
+      onSaveExecCommittee(next);
+    } else {
+      const created: ExecutiveCommitteeMember = {
+        id: `exec-${Date.now()}`,
+        roleTitle: execRoleTitle.trim(),
+        roleTitleShona: execRoleTitle.trim(),
+        name: execName.trim(),
+        phone: execPhone.trim() || '+263 77 000 0000',
+        hub: execHub.trim() || 'All Regional Hubs',
+        note: execNote.trim() || undefined,
+      };
+      onSaveExecCommittee([...execCommittee, created]);
+    }
+    resetExecForm();
+    flashToast(t.savedToast);
+  };
+
+  const handleDeleteExec = (id: string) => {
+    onSaveExecCommittee(execCommittee.filter((item) => item.id !== id));
+    flashToast(t.savedToast);
   };
 
   const openNewMemberForm = () => {
@@ -361,6 +478,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
       mufundisiNameContact: mufundisiNameContact.trim(),
       chairpersonNameContact: chairpersonNameContact.trim(),
       role,
+      department,
       phone: phone.trim(),
       verifiedDec2026,
       subscriptionTier,
@@ -400,6 +518,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
       chairpersonNameContact: chairpersonNameContact.trim(),
       phone: phone.trim(),
       role,
+      department,
       verifiedDec2026,
       subscriptionTier,
       subscriptionPaid2027,
@@ -422,6 +541,8 @@ export const MembersDirectoryView: React.FC<Props> = ({
     setMufundisiNameContact(m.mufundisiNameContact || '');
     setChairpersonNameContact(m.chairpersonNameContact || '');
     setRole(m.role);
+    setDepartment(m.department || inferDepartmentFromRole(m.role));
+    setDepartmentManual(true);
     setPhone(m.phone);
     setVerifiedDec2026(Boolean(m.verifiedDec2026));
     setSubscriptionTier(m.subscriptionTier || 'working_20');
@@ -445,6 +566,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
       mufundisiNameContact: m.mufundisiNameContact || '',
       chairpersonNameContact: m.chairpersonNameContact || '',
       role: m.role,
+      department: m.department || inferDepartmentFromRole(m.role),
       phone: m.phone,
       verifiedDec2026: m.verifiedDec2026,
       subscriptionTier: m.subscriptionTier,
@@ -456,10 +578,30 @@ export const MembersDirectoryView: React.FC<Props> = ({
     });
   };
 
-  const verifiedCount = useMemo(
-    () => members.filter((m) => m.verifiedDec2026).length,
-    [members],
-  );
+  const benchmarkStats = useMemo(() => {
+    const safeBenchmark = Math.max(1, membershipBenchmark || 79);
+    const verifiedCount = members.filter((m) => m.verifiedDec2026).length;
+    const verifiedPct = Math.min(100, Math.round((verifiedCount / safeBenchmark) * 100));
+    const subPaidCount = members.filter((m) => m.subscriptionPaid2027).length;
+    const workingPaidCount = members.filter(
+      (m) => m.subscriptionPaid2027 && m.subscriptionTier !== 'student_10',
+    ).length;
+    const studentPaidCount = members.filter(
+      (m) => m.subscriptionPaid2027 && m.subscriptionTier === 'student_10',
+    ).length;
+    const uniformReadyCount = members.filter((m) => m.uniformReady).length;
+    return {
+      safeBenchmark,
+      verifiedCount,
+      verifiedPct,
+      subPaidCount,
+      workingPaidCount,
+      studentPaidCount,
+      uniformReadyCount,
+    };
+  }, [members, membershipBenchmark]);
+
+  const verifiedCount = benchmarkStats.verifiedCount;
 
   return (
     <div className="space-y-6">
@@ -517,6 +659,71 @@ export const MembersDirectoryView: React.FC<Props> = ({
           <span>{toast}</span>
         </div>
       ) : null}
+
+      {/* 79-Member 31 Dec 2026 Continuous Verification Benchmark & Standing Counters */}
+      <section
+        aria-label={t.benchmarkCardTitle}
+        className="grid grid-cols-1 md:grid-cols-3 gap-4"
+      >
+        <div className="rounded-2xl border border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-4 sm:p-5 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs font-bold text-[#102542] dark:text-[#E5B942]">
+              {t.benchmarkCardTitle}
+            </p>
+            <span className="text-xs font-bold font-mono-tabular text-[#8C6A10] dark:text-[#E5B942] shrink-0">
+              {benchmarkStats.verifiedPct}%
+            </span>
+          </div>
+          <p className="text-2xl font-bold font-mono-tabular text-[#102542] dark:text-slate-100">
+            {benchmarkStats.verifiedCount} / {benchmarkStats.safeBenchmark}
+          </p>
+          <div
+            role="progressbar"
+            aria-label={t.benchmarkCardTitle}
+            aria-valuenow={benchmarkStats.verifiedCount}
+            aria-valuemin={0}
+            aria-valuemax={benchmarkStats.safeBenchmark}
+            className="w-full h-2.5 rounded-full bg-[#EFECE6] dark:bg-slate-800 overflow-hidden"
+          >
+            <svg className="block w-full h-full" preserveAspectRatio="none">
+              <rect
+                width={`${benchmarkStats.verifiedPct}%`}
+                height="100%"
+                rx="5"
+                fill="#D4A72C"
+              />
+            </svg>
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-mono-tabular">
+            {benchmarkStats.safeBenchmark} {t.benchmarkProgressSuffix}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-4 sm:p-5 space-y-2">
+          <p className="text-xs font-bold text-[#102542] dark:text-slate-200">
+            {t.benchmarkSubsTitle}
+          </p>
+          <p className="text-2xl font-bold font-mono-tabular text-[#102542] dark:text-slate-100">
+            {benchmarkStats.subPaidCount} / {members.length}
+          </p>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-mono-tabular">
+            {t.benchmarkSubsDueNote} · {benchmarkStats.workingPaidCount} ($20) ·{' '}
+            {benchmarkStats.studentPaidCount} ($10)
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-4 sm:p-5 space-y-2">
+          <p className="text-xs font-bold text-[#102542] dark:text-slate-200">
+            {t.benchmarkUniformTitle}
+          </p>
+          <p className="text-2xl font-bold font-mono-tabular text-[#0F6E6E] dark:text-[#57B8B8]">
+            {benchmarkStats.uniformReadyCount} / {members.length}
+          </p>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+            {t.benchmarkUniformNote}
+          </p>
+        </div>
+      </section>
 
       {/* Official 31 Dec 2026 Member Register Form */}
       {showAddForm ? (
@@ -732,7 +939,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
               />
             </div>
 
-            {/* 7b) Department / Role */}
+            {/* 7b) Role */}
             <div>
               <label
                 htmlFor="member-role"
@@ -743,7 +950,13 @@ export const MembersDirectoryView: React.FC<Props> = ({
               <select
                 id="member-role"
                 value={role}
-                onChange={(e) => setRole(e.target.value as MemberRole)}
+                onChange={(e) => {
+                  const nextRole = e.target.value as MemberRole;
+                  setRole(nextRole);
+                  if (!editingId && !departmentManual) {
+                    setDepartment(inferDepartmentFromRole(nextRole));
+                  }
+                }}
                 className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
               >
                 {MEMBER_ROLES.map((r) => (
@@ -752,6 +965,36 @@ export const MembersDirectoryView: React.FC<Props> = ({
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* 7c) Functional Department */}
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label
+                htmlFor="member-department"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t.departmentLabel}
+              </label>
+              <select
+                id="member-department"
+                value={department}
+                onChange={(e) => {
+                  setDepartment(e.target.value as FunctionalDepartment);
+                  setDepartmentManual(true);
+                }}
+                className="w-full sm:max-w-md min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+              >
+                {FUNCTIONAL_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+              {department === 'Uniforms & Welfare' ? (
+                <p className="mt-1.5 text-[11px] text-[#0F6E6E] dark:text-[#57B8B8]">
+                  {t.uniformWelfareHint}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -962,6 +1205,244 @@ export const MembersDirectoryView: React.FC<Props> = ({
         </div>
       ) : null}
 
+      {/* Executive Committee (Komiti yeVarwi) Directory & Election Transition */}
+      <section
+        aria-label={t.execHeading}
+        className="rounded-2xl border border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8C6A10] dark:text-[#E5B942]">
+              <ShieldCheck className="w-4 h-4" />
+              <span>February 2027 Seminar Executive Elections · Transition Ready</span>
+            </div>
+            <h3 className="mt-1 text-lg sm:text-xl font-bold text-[#102542] dark:text-slate-100">
+              {t.execHeading}
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+              {t.execSubheading}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (showExecForm && !editingExecId) {
+                  resetExecForm();
+                } else {
+                  setEditingExecId(null);
+                  setExecRoleTitle('');
+                  setExecName('');
+                  setExecPhone('');
+                  setExecHub(hubs[0] || 'Masvingo Hub');
+                  setExecNote('');
+                  setExecExpanded(true);
+                  setShowExecForm(true);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-bold hover:opacity-90 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t.execAddBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onResetExecCommittee();
+                resetExecForm();
+                flashToast(t.savedToast);
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{t.execResetBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setExecExpanded((prev) => !prev)}
+              aria-expanded={execExpanded}
+              aria-label={execExpanded ? 'Collapse committee' : 'Expand committee'}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              {execExpanded ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {showExecForm ? (
+          <form
+            onSubmit={handleExecSubmit}
+            className="rounded-xl border border-[#D4A72C]/55 bg-[#FAF8F5] dark:bg-[#091322] p-4 space-y-3"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {t.execRoleFieldLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={execRoleTitle}
+                  onChange={(e) => setExecRoleTitle(e.target.value)}
+                  placeholder={t.execNewRolePlaceholder}
+                  className="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-xs text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {t.execNameFieldLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={execName}
+                  onChange={(e) => setExecName(e.target.value)}
+                  placeholder={t.execNewNamePlaceholder}
+                  className="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-xs text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {t.execPhoneFieldLabel}
+                </label>
+                <input
+                  type="tel"
+                  maxLength={32}
+                  value={execPhone}
+                  onChange={(e) => setExecPhone(e.target.value)}
+                  placeholder="+263 77 ..."
+                  className="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-xs font-mono-tabular text-[#102542] dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {t.execHubFieldLabel}
+                </label>
+                <select
+                  value={execHub}
+                  onChange={(e) => setExecHub(e.target.value)}
+                  className="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-xs text-[#102542] dark:text-slate-100"
+                >
+                  {hubs.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                  <option value="All Regional Hubs">All Regional Hubs</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                {t.execNoteFieldLabel}
+              </label>
+              <input
+                type="text"
+                maxLength={180}
+                value={execNote}
+                onChange={(e) => setExecNote(e.target.value)}
+                placeholder={t.execNewNotePlaceholder}
+                className="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-xs text-[#102542] dark:text-slate-100"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={resetExecForm}
+                className="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                {t.adminCancelEdit}
+              </button>
+              <button
+                type="submit"
+                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#D4A72C] text-[#102542] text-xs font-bold hover:bg-[#e0b43b]"
+              >
+                {t.saveChanges}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {execExpanded ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {execCommittee.map((leader) => {
+              const digits = normalizeWhatsAppDigits(leader.phone);
+              const leaderWa = `https://wa.me/${digits}?text=${encodeURIComponent(
+                `Mhoroi / Greetings ${leader.name} (${leader.roleTitle}), Varwi Vokunyengetera International:`,
+              )}`;
+              return (
+                <article
+                  key={leader.id}
+                  className="rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5] dark:bg-[#091322] p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold">
+                      <span className="text-[#8C6A10] dark:text-[#E5B942]">
+                        {lang === 'sn' ? leader.roleTitleShona : leader.roleTitle}
+                      </span>
+                      <span aria-hidden="true" className="text-slate-400">
+                        ·
+                      </span>
+                      <span className="text-[#0F6E6E] dark:text-[#57B8B8]">{leader.hub}</span>
+                    </div>
+                    <h4 className="text-base font-bold text-[#102542] dark:text-slate-100">
+                      {leader.name}
+                    </h4>
+                    <p className="text-xs font-mono-tabular text-slate-600 dark:text-slate-300">
+                      {leader.phone}
+                    </p>
+                    {leader.note ? (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug pt-0.5">
+                        {leader.note}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="pt-2 border-t border-[#E6E1D8] dark:border-slate-800 flex items-center justify-between gap-2">
+                    <a
+                      href={leaderWa}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-[11px] font-semibold hover:opacity-90"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startEditExec(leader)}
+                        aria-label={`${t.editBtn} ${leader.name}`}
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-[#E5B942] hover:bg-white dark:hover:bg-slate-800"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      {execCommittee.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExec(leader.id)}
+                          aria-label={`${t.deleteBtn} ${leader.name}`}
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E6E1D8] dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+
       {/* Roster List & Filters */}
       <div className="space-y-4">
         {/* Regional Hub Filter Chips */}
@@ -999,6 +1480,46 @@ export const MembersDirectoryView: React.FC<Props> = ({
                 }`}
               >
                 {hubName}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Functional Departments Filter Bar */}
+        <div
+          role="tablist"
+          aria-label={t.departmentLabel}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={deptFilter === 'all'}
+            onClick={() => setDeptFilter('all')}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+              deptFilter === 'all'
+                ? 'bg-[#102542] text-white dark:bg-[#E5B942] dark:text-[#102542]'
+                : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#E6E1D8] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            {t.allDepartmentsLabel}
+          </button>
+          {FUNCTIONAL_DEPARTMENTS.map((dept) => {
+            const active = deptFilter === dept;
+            return (
+              <button
+                key={dept}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setDeptFilter(dept)}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#102542] text-white dark:bg-[#E5B942] dark:text-[#102542] font-bold'
+                    : 'bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 border border-[#E6E1D8] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                {dept}
               </button>
             );
           })}
@@ -1091,6 +1612,8 @@ export const MembersDirectoryView: React.FC<Props> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredMembers.map((member) => {
               const memberHub = member.hub || inferRegionalHub(member.congregation);
+              const memberDepartment =
+                member.department || inferDepartmentFromRole(member.role);
               const digits = normalizeWhatsAppDigits(member.phone);
               const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(
                 `Mhoroi / Greetings ${member.fullName} (${memberHub} · ${member.congregation}), Varwi Vokunyengetera Media Team:`,
@@ -1104,6 +1627,10 @@ export const MembersDirectoryView: React.FC<Props> = ({
                 >
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#8C6A10] dark:text-[#E5B942]">
+                      <span className="font-bold text-[#102542] dark:text-slate-100">
+                        {memberDepartment}
+                      </span>
+                      <span aria-hidden="true">·</span>
                       <span>{formatMemberRole(member.role, lang)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="text-[#0F6E6E] dark:text-[#57B8B8] font-semibold">
