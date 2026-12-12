@@ -5,13 +5,16 @@ import {
   ChevronUp,
   ClipboardCopy,
   ClipboardPaste,
+  Lock,
   MessageCircle,
   Pencil,
   Plus,
+  Printer,
   RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
+  Unlock,
   UserCheck,
   UserX,
   X,
@@ -33,14 +36,19 @@ import {
   type MemberSex,
   type SubscriptionTier,
 } from '../types';
+import { normalizeAssetUrl } from '../utils/assetUrl';
 
 interface Props {
   lang: Language;
   t: Dictionary;
   members: MemberProfile[];
   hubs: string[];
+  logoUrl: string;
   membershipBenchmark: number;
   execCommittee: ExecutiveCommitteeMember[];
+  isAdminUnlocked: boolean;
+  onUnlockAdmin: (pin: string) => boolean;
+  onLockAdmin: () => void;
   onSaveExecCommittee: (next: ExecutiveCommitteeMember[]) => void;
   onResetExecCommittee: () => void;
   onAddMember: (member: Omit<MemberProfile, 'id' | 'authorId'>) => Promise<void>;
@@ -73,8 +81,9 @@ function parseSexToken(token: string): MemberSex | null {
 }
 
 function isPhoneToken(token: string): boolean {
-  const digits = token.replace(/[^0-9]/g, '');
-  return digits.length >= 7 && /^[+\d\s()-]+$/.test(token.trim());
+  const clean = token.trim();
+  const digits = clean.replace(/[^0-9]/g, '');
+  return digits.length >= 7 && digits.length <= 16 && /^[+\d\s().-]+$/.test(clean);
 }
 
 function isRoleToken(token: string): boolean {
@@ -99,98 +108,236 @@ function matchDepartment(raw: string): FunctionalDepartment | null {
   return null;
 }
 
+function defaultCongregationForHub(hubName: string): string {
+  const lower = hubName.toLowerCase();
+  if (lower.includes('masvingo')) return 'Masvingo';
+  if (lower.includes('midlands')) return 'Gweru';
+  if (lower.includes('harare')) return 'Harare';
+  return hubName.replace(/\s*hub$/i, '').trim() || 'Harare';
+}
+
+function cleanWhatsAppLine(raw: string): string {
+  return raw
+    .replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g, '')
+    .replace(/^[•\-*\s]*~\s*/g, '')
+    .replace(/\b(group admin|group creator|admin)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function isWhatsAppNoiseLine(rawLine: string): boolean {
+  const clean = rawLine
+    .replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g, '')
+    .trim();
+  if (!clean) return true;
+  if (
+    /^(you|admin|group admin|group creator|available|busy|at school|at work|at the movies|in a meeting|sleeping|urgent calls only|can't talk,\s*whatsapp only|battery about to die|hey there!\s*i am using whatsapp\.?|add participants|add members|invite via link|yesterday|today|\.{2,})$/i.test(
+      clean,
+    )
+  ) {
+    return true;
+  }
+  if (/^\d+\s+(participants|members)$/i.test(clean)) return true;
+  if (/^\d{1,2}:\d{2}(\s?(am|pm))?$/i.test(clean)) return true;
+  return false;
+}
+
 function parseBulkLines(
   text: string,
+  defaultHub: string,
   availableHubs: string[],
 ): Array<Omit<MemberProfile, 'id' | 'authorId'>> {
   const lines = text
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => l.replace(/[\u200e\u200f\u202a-\u202e\ufeff]/g, '').trim())
     .filter(Boolean);
 
   const parsed: Array<Omit<MemberProfile, 'id' | 'authorId'>> = [];
-  for (const line of lines) {
-    const parts = line.includes('|')
-      ? line.split('|').map((p) => p.trim()).filter(Boolean)
-      : line.split(',').map((p) => p.trim()).filter(Boolean);
-    if (parts.length < 2) continue;
+  let pendingName: string | null = null;
+  let pendingPhone: string | null = null;
 
-    const fullName = parts[0];
-    if (fullName.length < 2) continue;
-
-    let sex: MemberSex = 'M';
-    let phone = '';
-    let hub = '';
-    let role: MemberRole = 'Vocalist';
-    let department: FunctionalDepartment | null = null;
-    let congregation = '';
-    let isActive = true;
-
-    const remaining: string[] = [];
-    for (const token of parts.slice(1)) {
-      const detectedSex = parseSexToken(token);
-      if (detectedSex) {
-        sex = detectedSex;
-        continue;
-      }
-      if (!phone && isPhoneToken(token)) {
-        phone = token;
-        continue;
-      }
-      const matchedHub = availableHubs.find(
-        (h) =>
-          h.toLowerCase() === token.toLowerCase() ||
-          h.toLowerCase().replace(/\s*hub$/i, '') === token.toLowerCase(),
-      );
-      if (!hub && (matchedHub || /hub$/i.test(token))) {
-        hub = matchedHub || token;
-        continue;
-      }
-      if (/^(active|inactive)$/i.test(token)) {
-        isActive = token.toLowerCase() === 'active';
-        continue;
-      }
-      const matchedDept = matchDepartment(token);
-      if (!department && matchedDept) {
-        department = matchedDept;
-        continue;
-      }
-      if (isRoleToken(token)) {
-        role = matchRole(token);
-        continue;
-      }
-      remaining.push(token);
-    }
-
-    congregation = remaining[0] || 'Harare';
-    const rHuru = remaining[1] || '';
-    if (!hub) {
-      hub = inferRegionalHub(congregation);
-    }
-    if (!phone) {
-      phone = '+263 77 000 0000';
-    }
-
+  const pushEntry = (opts: {
+    fullName: string;
+    phone?: string;
+    sex?: MemberSex;
+    hub?: string;
+    congregation?: string;
+    rHuru?: string;
+    role?: MemberRole;
+    department?: FunctionalDepartment | null;
+    isActive?: boolean;
+  }) => {
+    const cleanName = cleanWhatsAppLine(opts.fullName);
+    if (cleanName.length < 2) return;
+    const resolvedHub = opts.hub || defaultHub || 'Masvingo Hub';
+    const resolvedCong =
+      opts.congregation || defaultCongregationForHub(resolvedHub);
+    const resolvedRole = opts.role || 'Vocalist';
     parsed.push({
-      fullName,
-      sex,
-      hub,
-      congregation,
-      rHuru,
+      fullName: cleanName.slice(0, 120),
+      sex: opts.sex || 'M',
+      hub: resolvedHub,
+      congregation: resolvedCong,
+      rHuru: opts.rHuru || '',
       mufundisiNameContact: '',
       chairpersonNameContact: '',
-      role,
-      department: department || inferDepartmentFromRole(role),
-      phone,
+      role: resolvedRole,
+      department: opts.department || inferDepartmentFromRole(resolvedRole),
+      phone: (opts.phone || '+263 77 000 0000').slice(0, 32),
       verifiedDec2026: false,
       subscriptionTier: 'working_20',
       subscriptionPaid2027: false,
       uniformReady: false,
       utezoBudgetUpToDate: false,
       buildingPledgeStatus: 'Not Started',
-      isActive,
+      isActive: opts.isActive ?? true,
     });
+  };
+
+  const flushPending = () => {
+    if (pendingName && pendingPhone) {
+      pushEntry({ fullName: pendingName, phone: pendingPhone });
+    } else if (pendingName) {
+      pushEntry({ fullName: pendingName });
+    } else if (pendingPhone) {
+      pushEntry({ fullName: `Member (${pendingPhone})`, phone: pendingPhone });
+    }
+    pendingName = null;
+    pendingPhone = null;
+  };
+
+  for (const rawLine of lines) {
+    if (isWhatsAppNoiseLine(rawLine)) {
+      continue;
+    }
+
+    // Structured delimiter format: Name | Phone OR Name, Sex, Phone, Hub, Congregation, Role
+    if (rawLine.includes('|') || rawLine.includes(',')) {
+      flushPending();
+      const parts = rawLine.includes('|')
+        ? rawLine.split('|').map((p) => cleanWhatsAppLine(p)).filter(Boolean)
+        : rawLine.split(',').map((p) => cleanWhatsAppLine(p)).filter(Boolean);
+      if (parts.length < 1) continue;
+
+      let fullName = '';
+      let sex: MemberSex = 'M';
+      let phone = '';
+      let hub = '';
+      let role: MemberRole = 'Vocalist';
+      let department: FunctionalDepartment | null = null;
+      let isActive = true;
+      const remaining: string[] = [];
+
+      for (let i = 0; i < parts.length; i++) {
+        const token = parts[i];
+        if (i === 0 && !isPhoneToken(token)) {
+          fullName = token;
+          continue;
+        }
+        const detectedSex = parseSexToken(token);
+        if (detectedSex) {
+          sex = detectedSex;
+          continue;
+        }
+        if (!phone && isPhoneToken(token)) {
+          phone = token;
+          continue;
+        }
+        const matchedHub = availableHubs.find(
+          (h) =>
+            h.toLowerCase() === token.toLowerCase() ||
+            h.toLowerCase().replace(/\s*hub$/i, '') === token.toLowerCase(),
+        );
+        if (!hub && (matchedHub || /hub$/i.test(token))) {
+          hub = matchedHub || token;
+          continue;
+        }
+        if (/^(active|inactive)$/i.test(token)) {
+          isActive = token.toLowerCase() === 'active';
+          continue;
+        }
+        const matchedDept = matchDepartment(token);
+        if (!department && matchedDept) {
+          department = matchedDept;
+          continue;
+        }
+        if (isRoleToken(token)) {
+          role = matchRole(token);
+          continue;
+        }
+        remaining.push(token);
+      }
+
+      if (!fullName && phone) {
+        fullName = remaining.shift() || `Member (${phone})`;
+      }
+      const congregation = remaining[0] || '';
+      const rHuru = remaining[1] || '';
+      if (!hub) {
+        hub = congregation ? inferRegionalHub(congregation) : defaultHub;
+      }
+      pushEntry({
+        fullName,
+        sex,
+        phone,
+        hub,
+        congregation,
+        rHuru,
+        role,
+        department,
+        isActive,
+      });
+      continue;
+    }
+
+    const cleaned = cleanWhatsAppLine(rawLine);
+    if (!cleaned || isWhatsAppNoiseLine(cleaned)) {
+      continue;
+    }
+
+    // Pure phone line (WhatsApp Web multi-line)
+    if (isPhoneToken(cleaned)) {
+      if (pendingName) {
+        pushEntry({ fullName: pendingName, phone: cleaned });
+        pendingName = null;
+        pendingPhone = null;
+      } else {
+        if (pendingPhone) {
+          flushPending();
+        }
+        pendingPhone = cleaned;
+      }
+      continue;
+    }
+
+    // Inline "Name +263 77 123 4567" or "+263 77 123 4567 Name"
+    const inlinePhoneMatch = cleaned.match(/(\+?\d[\d\s().-]{6,}\d)/);
+    if (inlinePhoneMatch && isPhoneToken(inlinePhoneMatch[1])) {
+      flushPending();
+      const extractedPhone = inlinePhoneMatch[1].trim();
+      const extractedName = cleanWhatsAppLine(
+        cleaned.replace(inlinePhoneMatch[1], '').replace(/[·—–-]+/g, ' '),
+      );
+      if (extractedName.length >= 2) {
+        pushEntry({ fullName: extractedName, phone: extractedPhone });
+        continue;
+      }
+    }
+
+    // Name line (WhatsApp Web multi-line)
+    if (pendingPhone) {
+      pushEntry({ fullName: cleaned, phone: pendingPhone });
+      pendingPhone = null;
+      pendingName = null;
+    } else {
+      if (pendingName) {
+        flushPending();
+      }
+      pendingName = cleaned;
+    }
   }
+
+  flushPending();
   return parsed;
 }
 
@@ -264,8 +411,12 @@ export const MembersDirectoryView: React.FC<Props> = ({
   t,
   members,
   hubs,
+  logoUrl,
   membershipBenchmark,
   execCommittee,
+  isAdminUnlocked,
+  onUnlockAdmin,
+  onLockAdmin,
   onSaveExecCommittee,
   onResetExecCommittee,
   onAddMember,
@@ -280,6 +431,11 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const [roleFilter, setRoleFilter] = useState<MemberRole | 'all'>('all');
   const [activeOnly, setActiveOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+
+  // Admin unlock prompt inside Members tab
+  const [showPinPrompt, setShowPinPrompt] = useState(false);
+  const [pinAttempt, setPinAttempt] = useState('');
+  const [pinError, setPinError] = useState('');
 
   // Add / Update Member Register Drawer State
   const [showAddForm, setShowAddForm] = useState(false);
@@ -316,6 +472,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
 
   // Bulk Paste state
   const [showBulk, setShowBulk] = useState(false);
+  const [bulkDefaultHub, setBulkDefaultHub] = useState<string>(hubs[0] || 'Masvingo Hub');
   const [bulkText, setBulkText] = useState('');
   const [toast, setToast] = useState('');
 
@@ -362,9 +519,20 @@ export const MembersDirectoryView: React.FC<Props> = ({
   }, [members, searchQuery, hubFilter, deptFilter, congFilter, roleFilter, activeOnly, verifiedOnly]);
 
   const parsedBulkPreview = useMemo(
-    () => parseBulkLines(bulkText, hubs),
-    [bulkText, hubs],
+    () => parseBulkLines(bulkText, bulkDefaultHub, hubs),
+    [bulkText, bulkDefaultHub, hubs],
   );
+
+  const membersByHubForPrint = useMemo(() => {
+    const groups = new Map<string, MemberProfile[]>();
+    for (const m of filteredMembers) {
+      const mHub = m.hub || inferRegionalHub(m.congregation);
+      const list = groups.get(mHub) ?? [];
+      list.push(m);
+      groups.set(mHub, list);
+    }
+    return Array.from(groups.entries());
+  }, [filteredMembers]);
 
   const flashToast = (msg: string) => {
     setToast(msg);
@@ -480,16 +648,16 @@ export const MembersDirectoryView: React.FC<Props> = ({
       role,
       department,
       phone: phone.trim(),
-      verifiedDec2026,
+      verifiedDec2026: isAdminUnlocked ? verifiedDec2026 : false,
       subscriptionTier,
-      subscriptionPaid2027,
-      uniformReady,
-      utezoBudgetUpToDate,
-      buildingPledgeStatus,
-      isActive,
+      subscriptionPaid2027: isAdminUnlocked ? subscriptionPaid2027 : false,
+      uniformReady: isAdminUnlocked ? uniformReady : false,
+      utezoBudgetUpToDate: isAdminUnlocked ? utezoBudgetUpToDate : false,
+      buildingPledgeStatus: isAdminUnlocked ? buildingPledgeStatus : 'Not Started',
+      isActive: isAdminUnlocked ? isActive : true,
     };
 
-    if (editingId) {
+    if (editingId && isAdminUnlocked) {
       await onUpdateMember(editingId, payload);
     } else {
       await onAddMember(payload);
@@ -500,7 +668,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
   };
 
   const handleBulkImport = async () => {
-    if (parsedBulkPreview.length === 0) return;
+    if (!isAdminUnlocked || parsedBulkPreview.length === 0) return;
     await onBulkAddMembers(parsedBulkPreview);
     setBulkText('');
     setShowBulk(false);
@@ -604,7 +772,8 @@ export const MembersDirectoryView: React.FC<Props> = ({
   const verifiedCount = benchmarkStats.verifiedCount;
 
   return (
-    <div className="space-y-6">
+    <>
+    <div className="no-print space-y-6">
       {/* Top Heading & Prominent Register Actions */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
@@ -623,7 +792,9 @@ export const MembersDirectoryView: React.FC<Props> = ({
             className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold hover:bg-[#e0b43b] transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4 shrink-0" />
-            <span>{t.addUpdateRegisterBtn}</span>
+            <span>
+              {isAdminUnlocked ? t.addUpdateRegisterBtn : t.publicRegisterBtn}
+            </span>
           </button>
 
           <button
@@ -635,23 +806,121 @@ export const MembersDirectoryView: React.FC<Props> = ({
             <span>{t.copyMyRegisterBtn}</span>
           </button>
 
+          {isAdminUnlocked ? (
+            <button
+              type="button"
+              onClick={() => {
+                setShowBulk((prev) => !prev);
+                setShowAddForm(false);
+              }}
+              className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                showBulk
+                  ? 'bg-[#102542] text-white border-[#102542] dark:bg-slate-800 dark:text-[#E5B942] dark:border-[#D4A72C]'
+                  : 'border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <ClipboardPaste className="w-4 h-4 text-[#D4A72C] shrink-0" />
+              <span>{t.bulkAddToggle}</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
-            onClick={() => {
-              setShowBulk((prev) => !prev);
-              setShowAddForm(false);
-            }}
-            className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
-              showBulk
-                ? 'bg-[#102542] text-white border-[#102542] dark:bg-slate-800 dark:text-[#E5B942] dark:border-[#D4A72C]'
-                : 'border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
+            onClick={() => window.print()}
+            className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-100 text-xs sm:text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
           >
-            <ClipboardPaste className="w-4 h-4 text-[#D4A72C] shrink-0" />
-            <span>{t.bulkAddToggle}</span>
+            <Printer className="w-4 h-4 text-[#D4A72C] shrink-0" />
+            <span>{t.printSavePdfBtn}</span>
           </button>
+
+          {isAdminUnlocked ? (
+            <button
+              type="button"
+              onClick={() => {
+                onLockAdmin();
+                setShowBulk(false);
+                setShowExecForm(false);
+                if (editingId) {
+                  resetForm();
+                  setShowAddForm(false);
+                }
+              }}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-3.5 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.adminModeActiveBtn}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setShowPinPrompt((prev) => !prev);
+                setPinError('');
+              }}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-3.5 py-2.5 rounded-xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] text-[#102542] dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            >
+              <Unlock className="w-3.5 h-3.5 text-[#D4A72C] shrink-0" />
+              <span>{t.adminUnlockShortBtn}</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {!isAdminUnlocked && showPinPrompt ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (onUnlockAdmin(pinAttempt)) {
+              setPinAttempt('');
+              setPinError('');
+              setShowPinPrompt(false);
+            } else {
+              setPinError(t.invalidPinError);
+            }
+          }}
+          className="rounded-2xl border border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-end gap-3"
+        >
+          <div className="flex-1">
+            <label
+              htmlFor="members-admin-pin"
+              className="block text-xs font-bold text-[#102542] dark:text-[#E5B942] mb-1.5"
+            >
+              {t.adminPinPromptTitle}
+            </label>
+            <input
+              id="members-admin-pin"
+              type="password"
+              inputMode="numeric"
+              maxLength={12}
+              value={pinAttempt}
+              onChange={(e) => setPinAttempt(e.target.value)}
+              placeholder="••••"
+              className="w-full sm:max-w-xs min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm font-mono-tabular text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+            />
+            {pinError ? (
+              <p className="mt-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                {pinError}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-bold"
+            >
+              <Unlock className="w-3.5 h-3.5" />
+              <span>{t.unlockDeskBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPinPrompt(false)}
+              className="min-h-[42px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+            >
+              {t.adminCancelEdit}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {toast ? (
         <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
@@ -734,10 +1003,14 @@ export const MembersDirectoryView: React.FC<Props> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold text-[#102542] dark:text-slate-100">
-                {editingId ? t.editMemberTitle : t.addMemberTitle}
+                {editingId && isAdminUnlocked
+                  ? t.editMemberTitle
+                  : isAdminUnlocked
+                    ? t.addMemberTitle
+                    : t.publicRegisterFormTitle}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t.standingSectionLabel}
+                {isAdminUnlocked ? t.standingSectionLabel : t.publicPendingNotice}
               </p>
             </div>
             <button
@@ -998,13 +1271,107 @@ export const MembersDirectoryView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* 8) Verification & Standing Checkboxes */}
-          <div className="pt-4 border-t border-[#EFECE6] dark:border-slate-800 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <span className="text-xs font-bold text-[#102542] dark:text-[#E5B942]">
-                {t.standingSectionLabel}
-              </span>
+          {/* 8) Verification & Standing Checkboxes (Admin Only) */}
+          {isAdminUnlocked ? (
+            <div className="pt-4 border-t border-[#EFECE6] dark:border-slate-800 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs font-bold text-[#102542] dark:text-[#E5B942]">
+                  {t.standingSectionLabel}
+                </span>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {t.subscriptionTierLabel}:
+                  </span>
+                  {(
+                    [
+                      { value: 'working_20', label: t.tierWorkingLabel },
+                      { value: 'student_10', label: t.tierStudentLabel },
+                    ] as const
+                  ).map((tier) => (
+                    <button
+                      key={tier.value}
+                      type="button"
+                      onClick={() => setSubscriptionTier(tier.value)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        subscriptionTier === tier.value
+                          ? 'bg-[#102542] text-white border-[#102542] dark:bg-[#D4A72C] dark:text-[#102542] dark:border-[#D4A72C]'
+                          : 'border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {tier.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={verifiedDec2026}
+                    onChange={(e) => setVerifiedDec2026(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                  />
+                  <span>{t.verifiedDec2026Label}</span>
+                </label>
+
+                <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={subscriptionPaid2027}
+                    onChange={(e) => setSubscriptionPaid2027(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                  />
+                  <span>{t.subscriptionPaidLabel}</span>
+                </label>
+
+                <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={uniformReady}
+                    onChange={(e) => setUniformReady(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                  />
+                  <span>{t.uniformReadyLabel}</span>
+                </label>
+
+                <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={utezoBudgetUpToDate}
+                    onChange={(e) => setUtezoBudgetUpToDate(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
+                  />
+                  <span>{t.utezoBudgetLabel}</span>
+                </label>
+              </div>
+
+              <div className="max-w-md">
+                <label
+                  htmlFor="member-pledge-status"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  {t.buildingPledgeLabel}
+                </label>
+                <select
+                  id="member-pledge-status"
+                  value={buildingPledgeStatus}
+                  onChange={(e) =>
+                    setBuildingPledgeStatus(e.target.value as BuildingPledgeStatus)
+                  }
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+                >
+                  {BUILDING_PLEDGE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ) : (
+            <div className="pt-4 border-t border-[#EFECE6] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   {t.subscriptionTierLabel}:
@@ -1029,87 +1396,27 @@ export const MembersDirectoryView: React.FC<Props> = ({
                   </button>
                 ))}
               </div>
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                {t.publicPendingNotice}
+              </p>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={verifiedDec2026}
-                  onChange={(e) => setVerifiedDec2026(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
-                />
-                <span>{t.verifiedDec2026Label}</span>
-              </label>
-
-              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={subscriptionPaid2027}
-                  onChange={(e) => setSubscriptionPaid2027(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
-                />
-                <span>{t.subscriptionPaidLabel}</span>
-              </label>
-
-              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={uniformReady}
-                  onChange={(e) => setUniformReady(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
-                />
-                <span>{t.uniformReadyLabel}</span>
-              </label>
-
-              <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-xs font-semibold text-[#102542] dark:text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={utezoBudgetUpToDate}
-                  onChange={(e) => setUtezoBudgetUpToDate(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-[#D4A72C] shrink-0"
-                />
-                <span>{t.utezoBudgetLabel}</span>
-              </label>
-            </div>
-
-            <div className="max-w-md">
-              <label
-                htmlFor="member-pledge-status"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
-              >
-                {t.buildingPledgeLabel}
-              </label>
-              <select
-                id="member-pledge-status"
-                value={buildingPledgeStatus}
-                onChange={(e) =>
-                  setBuildingPledgeStatus(e.target.value as BuildingPledgeStatus)
-                }
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
-              >
-                {BUILDING_PLEDGE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          )}
 
           <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE6] dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsActive((prev) => !prev)}
-                className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                  isActive
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    : 'border-[#E6E1D8] bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                }`}
-              >
-                {isActive ? t.activeStatus : t.inactiveStatus}
-              </button>
+              {isAdminUnlocked ? (
+                <button
+                  type="button"
+                  onClick={() => setIsActive((prev) => !prev)}
+                  className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                    isActive
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                      : 'border-[#E6E1D8] bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {isActive ? t.activeStatus : t.inactiveStatus}
+                </button>
+              ) : null}
 
               <button
                 type="button"
@@ -1137,16 +1444,16 @@ export const MembersDirectoryView: React.FC<Props> = ({
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-2.5 rounded-xl bg-[#D4A72C] text-[#102542] text-sm font-bold hover:bg-[#e0b43b] transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                <span>{editingId ? t.saveChanges : t.addMemberBtn}</span>
+                <span>{editingId && isAdminUnlocked ? t.saveChanges : t.addMemberBtn}</span>
               </button>
             </div>
           </div>
         </form>
       ) : null}
 
-      {/* Bulk Paste Members Panel */}
-      {showBulk ? (
-        <div className="rounded-2xl border-2 border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3">
+      {/* Smart WhatsApp Group & CSV Bulk Paste Members Panel (Admin Only) */}
+      {isAdminUnlocked && showBulk ? (
+        <div className="rounded-2xl border-2 border-[#D4A72C]/55 bg-white dark:bg-[#102038] p-5 sm:p-6 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-bold text-[#102542] dark:text-slate-100">
               {t.bulkAddTitle}
@@ -1155,12 +1462,38 @@ export const MembersDirectoryView: React.FC<Props> = ({
               {parsedBulkPreview.length} ready
             </span>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300">{t.bulkAddHelp}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Paste <code>Name | Phone</code>, full CSV lines, or raw WhatsApp Web participant copies (automatically cleans <code>~</code> prefixes, &ldquo;Admin&rdquo;, &ldquo;You&rdquo;, and status messages).
+          </p>
+
+          <div className="max-w-xs">
+            <label
+              htmlFor="bulk-default-hub"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+            >
+              {t.bulkDefaultHubLabel}
+            </label>
+            <select
+              id="bulk-default-hub"
+              value={bulkDefaultHub}
+              onChange={(e) => setBulkDefaultHub(e.target.value)}
+              className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
+            >
+              {hubs.map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <textarea
-            rows={4}
+            rows={5}
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
-            placeholder={t.bulkAddPlaceholder}
+            placeholder={
+              'Tatenda Moyo | +263771234567\n~ Chipo Shumba\nHey there! I am using WhatsApp.\n+263 71 234 5678\nAdmin'
+            }
             className="w-full px-3.5 py-2.5 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-[#FAF8F5] dark:bg-[#091322] text-sm text-[#102542] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#D4A72C]"
           />
           {parsedBulkPreview.length > 0 ? (
@@ -1173,7 +1506,6 @@ export const MembersDirectoryView: React.FC<Props> = ({
                   <span className="font-bold text-[#102542] dark:text-slate-100">
                     {item.fullName}
                   </span>
-                  <span>· {item.sex || 'M'}</span>
                   <span>· {item.hub}</span>
                   <span>· {item.congregation}</span>
                   <span>· {item.role}</span>
@@ -1225,39 +1557,43 @@ export const MembersDirectoryView: React.FC<Props> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (showExecForm && !editingExecId) {
-                  resetExecForm();
-                } else {
-                  setEditingExecId(null);
-                  setExecRoleTitle('');
-                  setExecName('');
-                  setExecPhone('');
-                  setExecHub(hubs[0] || 'Masvingo Hub');
-                  setExecNote('');
-                  setExecExpanded(true);
-                  setShowExecForm(true);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-bold hover:opacity-90 whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t.execAddBtn}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onResetExecCommittee();
-                resetExecForm();
-                flashToast(t.savedToast);
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{t.execResetBtn}</span>
-            </button>
+            {isAdminUnlocked ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (showExecForm && !editingExecId) {
+                      resetExecForm();
+                    } else {
+                      setEditingExecId(null);
+                      setExecRoleTitle('');
+                      setExecName('');
+                      setExecPhone('');
+                      setExecHub(hubs[0] || 'Masvingo Hub');
+                      setExecNote('');
+                      setExecExpanded(true);
+                      setShowExecForm(true);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#102542] text-white dark:bg-[#D4A72C] dark:text-[#102542] text-xs font-bold hover:opacity-90 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t.execAddBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetExecCommittee();
+                    resetExecForm();
+                    flashToast(t.savedToast);
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{t.execResetBtn}</span>
+                </button>
+              </>
+            ) : null}
             <button
               type="button"
               onClick={() => setExecExpanded((prev) => !prev)}
@@ -1274,7 +1610,7 @@ export const MembersDirectoryView: React.FC<Props> = ({
           </div>
         </div>
 
-        {showExecForm ? (
+        {isAdminUnlocked && showExecForm ? (
           <form
             onSubmit={handleExecSubmit}
             className="rounded-xl border border-[#D4A72C]/55 bg-[#FAF8F5] dark:bg-[#091322] p-4 space-y-3"
@@ -1415,26 +1751,28 @@ export const MembersDirectoryView: React.FC<Props> = ({
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>WhatsApp</span>
                     </a>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => startEditExec(leader)}
-                        aria-label={`${t.editBtn} ${leader.name}`}
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-[#E5B942] hover:bg-white dark:hover:bg-slate-800"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      {execCommittee.length > 1 ? (
+                    {isAdminUnlocked ? (
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => handleDeleteExec(leader.id)}
-                          aria-label={`${t.deleteBtn} ${leader.name}`}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E6E1D8] dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          onClick={() => startEditExec(leader)}
+                          aria-label={`${t.editBtn} ${leader.name}`}
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-[#E5B942] hover:bg-white dark:hover:bg-slate-800"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
-                      ) : null}
-                    </div>
+                        {execCommittee.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExec(leader.id)}
+                            aria-label={`${t.deleteBtn} ${leader.name}`}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E6E1D8] dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -1697,7 +2035,9 @@ export const MembersDirectoryView: React.FC<Props> = ({
                             : 'text-amber-700 dark:text-amber-400 font-semibold'
                         }
                       >
-                        {member.verifiedDec2026 ? '31 Dec Verified' : 'Verify Pending'}
+                        {member.verifiedDec2026
+                          ? t.statusVerified
+                          : t.statusPendingVerification}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>
@@ -1746,38 +2086,40 @@ export const MembersDirectoryView: React.FC<Props> = ({
                         {member.isActive ? t.activeStatus : t.inactiveStatus}
                       </span>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void toggleStatus(member)}
-                          aria-label={`Toggle active status for ${member.fullName}`}
-                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                        >
-                          {member.isActive ? (
-                            <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <UserX className="w-4 h-4 text-slate-400" />
-                          )}
-                        </button>
+                      {isAdminUnlocked ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void toggleStatus(member)}
+                            aria-label={`Toggle active status for ${member.fullName}`}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                          >
+                            {member.isActive ? (
+                              <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                            ) : (
+                              <UserX className="w-4 h-4 text-slate-400" />
+                            )}
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => startEdit(member)}
-                          aria-label={`${t.editBtn} ${member.fullName}`}
-                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-[#E5B942] hover:bg-slate-50 dark:hover:bg-slate-800"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => startEdit(member)}
+                            aria-label={`${t.editBtn} ${member.fullName}`}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-[#102542] dark:text-[#E5B942] hover:bg-slate-50 dark:hover:bg-slate-800"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteMember(member.id)}
-                          aria-label={`${t.deleteBtn} ${member.fullName}`}
-                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteMember(member.id)}
+                            aria-label={`${t.deleteBtn} ${member.fullName}`}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 </article>
@@ -1787,5 +2129,141 @@ export const MembersDirectoryView: React.FC<Props> = ({
         )}
       </div>
     </div>
+
+    {/* Pure-White A4 Print / Save as PDF Register View */}
+    <section className="print-only space-y-5 text-slate-900 bg-white">
+      <div className="flex items-center justify-between gap-4 border-b-2 border-slate-900 pb-3">
+        <div className="flex items-center gap-3">
+          <img
+            src={normalizeAssetUrl(logoUrl)}
+            alt="Varwi Vokunyengetera Logo"
+            className="w-12 h-12 rounded-full object-cover border border-slate-400"
+          />
+          <div>
+            <p className="text-[9.5pt] font-bold uppercase tracking-wider text-slate-700">
+              Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International
+            </p>
+            <h1 className="text-lg font-bold text-slate-900">
+              31 Dec 2026 Continuous Verification Register &amp; 2027 Readiness Report
+            </h1>
+          </div>
+        </div>
+        <div className="text-right text-[8.5pt] text-slate-600">
+          <p>Hub: {hubFilter === 'all' ? t.allHubsLabel : hubFilter}</p>
+          <p>Dept: {deptFilter === 'all' ? t.allDepartmentsLabel : deptFilter}</p>
+          <p>Printed: {new Date().toLocaleDateString('en-GB')}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3 text-[9pt]">
+        <div className="rounded border border-slate-300 p-2.5 bg-white">
+          <p className="text-[8pt] font-bold uppercase text-slate-600">
+            31 Dec 2026 Verified
+          </p>
+          <p className="text-base font-bold text-slate-900 mt-0.5">
+            {benchmarkStats.verifiedCount} / {benchmarkStats.safeBenchmark} ({benchmarkStats.verifiedPct}%)
+          </p>
+        </div>
+        <div className="rounded border border-slate-300 p-2.5 bg-white">
+          <p className="text-[8pt] font-bold uppercase text-slate-600">
+            2027 Subscriptions ($20/$10)
+          </p>
+          <p className="text-base font-bold text-slate-900 mt-0.5">
+            {benchmarkStats.subPaidCount} / {members.length} Paid
+          </p>
+        </div>
+        <div className="rounded border border-slate-300 p-2.5 bg-white">
+          <p className="text-[8pt] font-bold uppercase text-slate-600">
+            Official Uniforms Ready
+          </p>
+          <p className="text-base font-bold text-slate-900 mt-0.5">
+            {benchmarkStats.uniformReadyCount} / {members.length} Ready
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+          Executive Committee (Komiti yeVarwi)
+        </h2>
+        <table className="print-table">
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Name</th>
+              <th>Regional Hub</th>
+              <th>Phone / WhatsApp</th>
+              <th>Portfolio / Election Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            {execCommittee.map((leader) => (
+              <tr key={leader.id} className="print-avoid-break">
+                <td className="font-semibold">{leader.roleTitle}</td>
+                <td>{leader.name}</td>
+                <td>{leader.hub}</td>
+                <td>{leader.phone}</td>
+                <td>{leader.note || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+          Verified Member Register by Hub ({filteredMembers.length} listed)
+        </h2>
+        {membersByHubForPrint.map(([hubName, hubMembers]) => (
+          <div key={hubName} className="space-y-1.5">
+            <h3 className="text-[10pt] font-bold text-slate-900 border-b border-slate-300 pb-0.5">
+              {hubName} ({hubMembers.length})
+            </h3>
+            <table className="print-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Full Name</th>
+                  <th>Congregation / R.Huru</th>
+                  <th>Department &amp; Role</th>
+                  <th>Phone</th>
+                  <th>31 Dec Status</th>
+                  <th>2027 Sub</th>
+                  <th>Uniform</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hubMembers.map((m, idx) => (
+                  <tr key={m.id} className="print-avoid-break">
+                    <td>{idx + 1}</td>
+                    <td className="font-semibold">
+                      {m.fullName} {m.sex ? `(${m.sex})` : ''}
+                    </td>
+                    <td>
+                      <div>{m.congregation}</div>
+                      {m.rHuru ? <div className="text-[8pt] text-slate-600">{m.rHuru}</div> : null}
+                    </td>
+                    <td>
+                      <div>{m.department || inferDepartmentFromRole(m.role)}</div>
+                      <div className="text-[8pt] text-slate-600">{m.role}</div>
+                    </td>
+                    <td>{m.phone}</td>
+                    <td className="font-semibold">
+                      {m.verifiedDec2026 ? 'Verified ✓' : 'Pending Verification'}
+                    </td>
+                    <td>
+                      {m.subscriptionTier === 'student_10' ? '$10' : '$20'} ·{' '}
+                      {m.subscriptionPaid2027 ? 'Paid' : 'Due'}
+                    </td>
+                    <td>{m.uniformReady ? 'Ready' : 'Pending'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+    </section>
+    </>
   );
 };

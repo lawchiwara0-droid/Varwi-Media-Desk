@@ -21,17 +21,26 @@ export function normalizeAssetUrl(url: string | null | undefined): string {
 
   if (trimmed.includes('/src/assets/images/')) {
     const filename = trimmed.split('/src/assets/images/').pop() || '';
-    const resolvedFilename =
-      filename === 'team_group_lawn_hero_1796996584648.jpg'
-        ? 'team_rcz_lawn_hero_1796996929022.jpg'
-        : filename;
-    return withBase(`images/${resolvedFilename}`);
+    if (
+      filename === 'team_group_lawn_hero_1796996584648.jpg' ||
+      filename === 'team_rcz_lawn_hero_1796996929022.jpg'
+    ) {
+      return withBase('assets/aistudio/image_b5e2c3a4.png');
+    }
+    return withBase(`images/${filename}`);
   }
 
   const stripped = trimmed
     .replace(/^\/Varwi-Media-Desk\//i, '')
     .replace(/^\.\//, '')
     .replace(/^\//, '');
+
+  if (
+    stripped === 'images/team_group_lawn_hero_1796996584648.jpg' ||
+    stripped === 'images/team_rcz_lawn_hero_1796996929022.jpg'
+  ) {
+    return withBase('assets/aistudio/image_b5e2c3a4.png');
+  }
 
   return withBase(stripped);
 }

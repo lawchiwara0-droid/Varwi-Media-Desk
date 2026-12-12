@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Check,
@@ -66,7 +66,9 @@ interface Props {
   onResetLogo: () => void;
   settings: MinistrySettings;
   onSaveSettings: (next: MinistrySettings) => Promise<void>;
-  adminPin: string;
+  isAdminUnlocked: boolean;
+  onUnlockAdmin: (pin: string) => boolean;
+  onLockAdmin: () => void;
   onUpdateAdminPin: (nextPin: string) => Promise<void>;
 }
 
@@ -98,7 +100,9 @@ export const PrayerAndAdminView: React.FC<Props> = ({
   onResetLogo,
   settings,
   onSaveSettings,
-  adminPin,
+  isAdminUnlocked,
+  onUnlockAdmin,
+  onLockAdmin,
   onUpdateAdminPin,
 }) => {
   const [subTab, setSubTab] = useState<'wall' | 'admin'>('wall');
@@ -118,10 +122,9 @@ export const PrayerAndAdminView: React.FC<Props> = ({
     }
   });
 
-  // Admin unlock state
+  // Admin unlock form state
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
-  const [isUnlocked, setIsUnlocked] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
 
   // Admin: Add / Edit Event state
@@ -163,6 +166,14 @@ export const PrayerAndAdminView: React.FC<Props> = ({
     String(settings.membershipBenchmark ?? 79),
   );
   const [newPin, setNewPin] = useState('');
+
+  useEffect(() => {
+    setWhatsappUrl(settings.whatsappChannelUrl);
+    setYoutubeUrl(settings.youtubeUrl);
+    setFacebookUrl(settings.facebookUrl);
+    setTiktokUrl(settings.tiktokUrl);
+    setBenchmarkInput(String(settings.membershipBenchmark ?? 79));
+  }, [settings, isAdminUnlocked]);
 
   const flashFeedback = (msg: string) => {
     setFeedbackMsg(msg);
@@ -229,8 +240,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === adminPin) {
-      setIsUnlocked(true);
+    if (onUnlockAdmin(pinInput)) {
       setPinError('');
       setPinInput('');
       setWhatsappUrl(settings.whatsappChannelUrl);
@@ -630,7 +640,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
             })}
           </div>
         </div>
-      ) : !isUnlocked ? (
+      ) : !isAdminUnlocked ? (
         <form
           onSubmit={handleUnlock}
           className="max-w-md rounded-2xl border border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#102038] p-6 space-y-4"
@@ -695,7 +705,7 @@ export const PrayerAndAdminView: React.FC<Props> = ({
             </div>
             <button
               type="button"
-              onClick={() => setIsUnlocked(false)}
+              onClick={onLockAdmin}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
               <Lock className="w-3.5 h-3.5" />

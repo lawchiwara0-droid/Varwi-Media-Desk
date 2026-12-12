@@ -28,6 +28,12 @@ export default defineConfig(({ command }) => {
           scope: './',
           icons: [
             {
+              src: 'assets/aistudio/image_cfa8f022.png',
+              sizes: '263x272',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
               src: 'pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
@@ -38,12 +44,6 @@ export default defineConfig(({ command }) => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
-            },
-            {
-              src: 'pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
             },
           ],
         },

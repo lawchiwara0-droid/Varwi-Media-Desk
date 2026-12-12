@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Calendar,
+  Check,
+  Cloud,
   HeartHandshake,
   ImagePlus,
   Moon,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
+  HERO_IMAGE_URL,
   SEED_EVENTS,
   SEED_EXECUTIVE_COMMITTEE,
   SEED_GALLERY,
@@ -28,17 +31,18 @@ import {
   deleteCloudMember,
   deleteCloudSong,
   fetchCloudAdminPin,
-  fetchCloudMembers,
-  fetchMinistrySettings,
-  fetchPublicEvents,
-  fetchPublicPrayers,
-  fetchPublicSongs,
   incrementCloudAmen,
   saveCloudAdminPin,
   saveCloudMinistrySettings,
   signInWithGoogle,
   signOutUser,
   subscribeAuth,
+  subscribeCloudMembers,
+  subscribeMinistrySettings,
+  subscribePublicEvents,
+  subscribePublicPrayers,
+  subscribePublicSongs,
+  testConnection,
   updateCloudEvent,
   updateCloudMember,
   updateCloudPrayerStatus,
@@ -66,7 +70,7 @@ import { MembersDirectoryView } from './components/MembersDirectoryView';
 import { PrayerAndAdminView } from './components/PrayerAndAdminView';
 import { normalizeAssetUrl, withBase } from './utils/assetUrl';
 
-const DEFAULT_RCZ_LOGO_URL = withBase('pwa-512x512.png');
+const DEFAULT_RCZ_LOGO_URL = withBase('assets/aistudio/image_cfa8f022.png');
 
 const STORAGE_KEYS = {
   lang: 'varwi_v1_lang',
@@ -120,8 +124,10 @@ function migrateCachedEvents(raw: MinistryEvent[]): MinistryEvent[] {
 
     const cat = (ev.category as string) === 'pungwe' ? 'all_night' : ev.category;
     const rawImg =
-      ev.imageUrl && ev.imageUrl.includes('team_group_lawn_hero_1796996584648')
-        ? SEED_EVENTS.find((s) => s.id === ev.id)?.imageUrl || ev.imageUrl
+      ev.imageUrl &&
+      (ev.imageUrl.includes('team_group_lawn_hero_1796996584648') ||
+        ev.imageUrl.includes('team_rcz_lawn_hero_1796996929022'))
+        ? SEED_EVENTS.find((s) => s.id === ev.id)?.imageUrl || HERO_IMAGE_URL
         : ev.imageUrl;
     const imgUrl = rawImg ? normalizeAssetUrl(rawImg) : undefined;
     const congregation = ev.congregation || 'Harare Central';
@@ -199,8 +205,9 @@ export default function App() {
       return SEED_GALLERY;
     }
     return cached.map((item) =>
-      item.imageUrl.includes('team_group_lawn_hero_1796996584648')
-        ? SEED_GALLERY[0]
+      item.imageUrl.includes('team_group_lawn_hero_1796996584648') ||
+      item.imageUrl.includes('team_rcz_lawn_hero_1796996929022')
+        ? { ...item, imageUrl: HERO_IMAGE_URL }
         : {
             ...item,
             imageUrl: normalizeAssetUrl(item.imageUrl),
@@ -224,6 +231,7 @@ export default function App() {
   const [adminPin, setAdminPin] = useState<string>(() =>
     loadCached<string>(STORAGE_KEYS.pin, '1234'),
   );
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [execCommittee, setExecCommittee] = useState<ExecutiveCommitteeMember[]>(() =>
     loadCached<ExecutiveCommitteeMember[]>(
       STORAGE_KEYS.execCommittee,
@@ -232,24 +240,58 @@ export default function App() {
   );
   const [logoUrl, setLogoUrl] = useState<string>(() => {
     const cachedLogo = loadCached<string>(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL);
+    if (
+      !cachedLogo ||
+      (!cachedLogo.startsWith('data:image/') &&
+        (cachedLogo.includes('pwa-512x512.png') || cachedLogo.includes('rcz_official_crest')))
+    ) {
+      saveCached(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL);
+      return DEFAULT_RCZ_LOGO_URL;
+    }
     return normalizeAssetUrl(cachedLogo) || DEFAULT_RCZ_LOGO_URL;
   });
 
   const isOnline = useOnlineStatus();
+  const [cloudSynced, setCloudSynced] = useState<boolean>(true);
+  const [globalToast, setGlobalToast] = useState<string>('');
+  const toastTimerRef = React.useRef<number | null>(null);
   const t = TRANSLATIONS[lang];
 
+  const triggerSaveToast = (synced?: boolean) => {
+    const isLive = isOnline && (synced ?? cloudSynced);
+    const msg = isLive ? t.savedSyncedToast : t.savedOfflineToast;
+    setGlobalToast(msg);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setGlobalToast('');
+    }, 3200);
+  };
+
+  const handleUnlockAdmin = (pinAttempt: string): boolean => {
+    if (pinAttempt.trim() === adminPin) {
+      setIsAdminUnlocked(true);
+      return true;
+    }
+    return false;
+  };
+
+  const handleLockAdmin = () => {
+    setIsAdminUnlocked(false);
+  };
+
   useEffect(() => {
-    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"][sizes="192x192"]');
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    const targetHref = logoUrl.startsWith('data:image/')
+      ? logoUrl
+      : DEFAULT_RCZ_LOGO_URL;
     if (iconLink) {
-      iconLink.href = logoUrl.startsWith('data:image/')
-        ? logoUrl
-        : withBase('pwa-192x192.png');
+      iconLink.href = targetHref;
     }
     if (appleLink) {
-      appleLink.href = logoUrl.startsWith('data:image/')
-        ? logoUrl
-        : withBase('apple-touch-icon.png');
+      appleLink.href = targetHref;
     }
   }, [logoUrl]);
 
@@ -275,53 +317,80 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!isOnline) return;
-    let active = true;
+    if (!isOnline) {
+      setCloudSynced(false);
+      return;
+    }
 
-    const syncPublic = async () => {
-      const [cloudEvents, cloudSongs, cloudPrayers, cloudSettings] =
-        await Promise.all([
-          fetchPublicEvents(),
-          fetchPublicSongs(),
-          fetchPublicPrayers(),
-          fetchMinistrySettings(),
-        ]);
+    void testConnection().then((ok) => {
+      setCloudSynced(ok);
+    });
 
-      if (!active) return;
+    const unsubEvents = subscribePublicEvents(
+      (cloudEvents) => {
+        if (cloudEvents.length > 0) {
+          const merged = migrateCachedEvents(mergeById(SEED_EVENTS, cloudEvents));
+          setEvents(merged);
+          saveCached(STORAGE_KEYS.events, merged);
+        }
+      },
+      (ok) => {
+        if (ok) setCloudSynced(true);
+      },
+    );
 
-      if (cloudEvents.length > 0) {
-        const merged = mergeById(SEED_EVENTS, cloudEvents);
-        setEvents(merged);
-        saveCached(STORAGE_KEYS.events, merged);
-      }
-      if (cloudSongs.length > 0) {
-        const merged = mergeById(SEED_SONGS, cloudSongs);
-        setSongs(merged);
-        saveCached(STORAGE_KEYS.songs, merged);
-      }
-      if (cloudPrayers.length > 0) {
-        const merged = mergeById(cloudPrayers, SEED_PRAYERS);
-        setPrayers(merged);
-        saveCached(STORAGE_KEYS.prayers, merged);
-      }
-      if (cloudSettings) {
-        const mergedSettings: MinistrySettings = {
-          whatsappChannelUrl: cloudSettings.whatsappChannelUrl || DEFAULT_SETTINGS.whatsappChannelUrl,
-          youtubeUrl: cloudSettings.youtubeUrl || DEFAULT_SETTINGS.youtubeUrl,
-          facebookUrl: cloudSettings.facebookUrl || DEFAULT_SETTINGS.facebookUrl,
-          tiktokUrl: cloudSettings.tiktokUrl || DEFAULT_SETTINGS.tiktokUrl,
-          customHubs: cloudSettings.customHubs || [],
-          membershipBenchmark:
-            cloudSettings.membershipBenchmark ?? DEFAULT_SETTINGS.membershipBenchmark ?? 79,
-        };
-        setSettings(mergedSettings);
-        saveCached(STORAGE_KEYS.settings, mergedSettings);
-      }
-    };
+    const unsubSongs = subscribePublicSongs(
+      (cloudSongs) => {
+        if (cloudSongs.length > 0) {
+          const merged = mergeById(SEED_SONGS, cloudSongs);
+          setSongs(merged);
+          saveCached(STORAGE_KEYS.songs, merged);
+        }
+      },
+      (ok) => {
+        if (ok) setCloudSynced(true);
+      },
+    );
 
-    void syncPublic();
+    const unsubPrayers = subscribePublicPrayers(
+      (cloudPrayers) => {
+        if (cloudPrayers.length > 0) {
+          const merged = mergeById(cloudPrayers, SEED_PRAYERS);
+          setPrayers(merged);
+          saveCached(STORAGE_KEYS.prayers, merged);
+        }
+      },
+      (ok) => {
+        if (ok) setCloudSynced(true);
+      },
+    );
+
+    const unsubSettings = subscribeMinistrySettings(
+      (cloudSettings) => {
+        if (cloudSettings) {
+          const mergedSettings: MinistrySettings = {
+            whatsappChannelUrl: cloudSettings.whatsappChannelUrl || DEFAULT_SETTINGS.whatsappChannelUrl,
+            youtubeUrl: cloudSettings.youtubeUrl || DEFAULT_SETTINGS.youtubeUrl,
+            facebookUrl: cloudSettings.facebookUrl || DEFAULT_SETTINGS.facebookUrl,
+            tiktokUrl: cloudSettings.tiktokUrl || DEFAULT_SETTINGS.tiktokUrl,
+            customHubs: cloudSettings.customHubs || [],
+            membershipBenchmark:
+              cloudSettings.membershipBenchmark ?? DEFAULT_SETTINGS.membershipBenchmark ?? 79,
+          };
+          setSettings(mergedSettings);
+          saveCached(STORAGE_KEYS.settings, mergedSettings);
+        }
+      },
+      (ok) => {
+        if (ok) setCloudSynced(true);
+      },
+    );
+
     return () => {
-      active = false;
+      unsubEvents();
+      unsubSongs();
+      unsubPrayers();
+      unsubSettings();
     };
   }, [isOnline]);
 
@@ -333,13 +402,14 @@ export default function App() {
         saveCached(STORAGE_KEYS.pin, cloudPin);
       }
     });
-    void fetchCloudMembers().then((cloudMembers) => {
+    const unsubMembers = subscribeCloudMembers((cloudMembers) => {
       if (cloudMembers.length > 0) {
-        const merged = mergeById(cloudMembers, SEED_MEMBERS);
+        const merged = migrateCachedMembers(mergeById(cloudMembers, SEED_MEMBERS));
         setMembers(merged);
         saveCached(STORAGE_KEYS.members, merged);
       }
     });
+    return unsubMembers;
   }, [user, isOnline]);
 
   const handleAddPrayer = async (
@@ -351,6 +421,7 @@ export default function App() {
         const next = [created, ...prayers];
         setPrayers(next);
         saveCached(STORAGE_KEYS.prayers, next);
+        triggerSaveToast(true);
         return;
       } catch {
         // Fallback to local save
@@ -370,6 +441,7 @@ export default function App() {
     const next = [localEntry, ...prayers];
     setPrayers(next);
     saveCached(STORAGE_KEYS.prayers, next);
+    triggerSaveToast();
   };
 
   const handleAmenPrayer = async (id: string) => {
@@ -412,6 +484,7 @@ export default function App() {
         const next = [created, ...events];
         setEvents(next);
         saveCached(STORAGE_KEYS.events, next);
+        triggerSaveToast(true);
         return;
       } catch {
         // Local fallback
@@ -425,6 +498,7 @@ export default function App() {
     const next = [localEv, ...events];
     setEvents(next);
     saveCached(STORAGE_KEYS.events, next);
+    triggerSaveToast();
   };
 
   const handleUpdateEvent = async (
@@ -444,6 +518,7 @@ export default function App() {
         // Local edit retained
       }
     }
+    triggerSaveToast();
   };
 
   const handleDeleteEvent = async (id: string) => {
@@ -457,6 +532,7 @@ export default function App() {
         // Local removal retained
       }
     }
+    triggerSaveToast();
   };
 
   const handleAddSong = async (song: Omit<WorshipSong, 'id' | 'authorId'>) => {
@@ -466,6 +542,7 @@ export default function App() {
         const next = [created, ...songs];
         setSongs(next);
         saveCached(STORAGE_KEYS.songs, next);
+        triggerSaveToast(true);
         return;
       } catch {
         // Local fallback
@@ -479,6 +556,7 @@ export default function App() {
     const next = [localSong, ...songs];
     setSongs(next);
     saveCached(STORAGE_KEYS.songs, next);
+    triggerSaveToast();
   };
 
   const handleDeleteSong = async (id: string) => {
@@ -492,6 +570,7 @@ export default function App() {
         // Local removal retained
       }
     }
+    triggerSaveToast();
   };
 
   const handleAddMember = async (member: Omit<MemberProfile, 'id' | 'authorId'>) => {
@@ -501,6 +580,7 @@ export default function App() {
         const next = [created, ...members];
         setMembers(next);
         saveCached(STORAGE_KEYS.members, next);
+        triggerSaveToast(true);
         return;
       } catch {
         // Local fallback
@@ -514,6 +594,7 @@ export default function App() {
     const next = [localMember, ...members];
     setMembers(next);
     saveCached(STORAGE_KEYS.members, next);
+    triggerSaveToast();
   };
 
   const handleBulkAddMembers = async (
@@ -539,6 +620,7 @@ export default function App() {
     const next = [...added, ...members];
     setMembers(next);
     saveCached(STORAGE_KEYS.members, next);
+    triggerSaveToast();
   };
 
   const handleUpdateMember = async (
@@ -556,6 +638,7 @@ export default function App() {
         // Local edit retained
       }
     }
+    triggerSaveToast();
   };
 
   const handleDeleteMember = async (id: string) => {
@@ -569,6 +652,7 @@ export default function App() {
         // Local delete retained
       }
     }
+    triggerSaveToast();
   };
 
   const handleAddGalleryPhoto = (photo: Omit<GalleryPhoto, 'id'>) => {
@@ -578,6 +662,7 @@ export default function App() {
     ];
     setGallery(next);
     saveCached(STORAGE_KEYS.gallery, next);
+    triggerSaveToast();
   };
 
   const handleReplaceGalleryPhoto = (id: string, nextImageUrl: string) => {
@@ -586,6 +671,7 @@ export default function App() {
     );
     setGallery(next);
     saveCached(STORAGE_KEYS.gallery, next);
+    triggerSaveToast();
   };
 
   const handleSetHeroGalleryPhoto = (id: string) => {
@@ -595,6 +681,7 @@ export default function App() {
     }));
     setGallery(next);
     saveCached(STORAGE_KEYS.gallery, next);
+    triggerSaveToast();
   };
 
   const handleDeleteGalleryPhoto = (id: string) => {
@@ -604,21 +691,25 @@ export default function App() {
     }
     setGallery(filtered);
     saveCached(STORAGE_KEYS.gallery, filtered);
+    triggerSaveToast();
   };
 
   const handleResetGallery = () => {
     setGallery(SEED_GALLERY);
     saveCached(STORAGE_KEYS.gallery, SEED_GALLERY);
+    triggerSaveToast();
   };
 
   const handleUpdateLogo = (nextLogoUrl: string) => {
     setLogoUrl(nextLogoUrl);
     saveCached(STORAGE_KEYS.logo, nextLogoUrl);
+    triggerSaveToast();
   };
 
   const handleResetLogo = () => {
     setLogoUrl(DEFAULT_RCZ_LOGO_URL);
     saveCached(STORAGE_KEYS.logo, DEFAULT_RCZ_LOGO_URL);
+    triggerSaveToast();
   };
 
   const handleSaveSettings = async (next: MinistrySettings) => {
@@ -631,6 +722,7 @@ export default function App() {
         // Local update retained
       }
     }
+    triggerSaveToast();
   };
 
   const handleUpdatePin = async (nextPin: string) => {
@@ -643,16 +735,19 @@ export default function App() {
         // Local PIN retained
       }
     }
+    triggerSaveToast();
   };
 
   const handleSaveExecCommittee = (next: ExecutiveCommitteeMember[]) => {
     setExecCommittee(next);
     saveCached(STORAGE_KEYS.execCommittee, next);
+    triggerSaveToast();
   };
 
   const handleResetExecCommittee = () => {
     setExecCommittee(SEED_EXECUTIVE_COMMITTEE);
     saveCached(STORAGE_KEYS.execCommittee, SEED_EXECUTIVE_COMMITTEE);
+    triggerSaveToast();
   };
 
   const availableHubs = Array.from(
@@ -671,29 +766,29 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#102542] dark:bg-[#091322] dark:text-slate-100">
+    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#102542] dark:bg-[#091322] dark:text-slate-100 print:bg-white print:text-slate-900">
       {/* Compact Sticky Header (<= 56px) */}
-      <header className="sticky top-0 z-30 h-12 sm:h-14 border-b border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5]/95 dark:bg-[#091322]/95 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+      <header className="no-print sticky top-0 z-30 h-12 sm:h-14 border-b border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5]/95 dark:bg-[#091322]/95 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2.5 text-left font-display text-base sm:text-lg font-bold tracking-tight text-[#102542] dark:text-slate-100 whitespace-nowrap shrink-0 min-h-[44px]"
+            className="flex items-center gap-2 text-left font-display text-sm sm:text-base font-bold tracking-tight text-[#102542] dark:text-slate-100 whitespace-nowrap shrink-0 min-h-[44px]"
           >
             <img
               src={normalizeAssetUrl(logoUrl)}
-              alt="Reformed Church in Zimbabwe (RCZ) Official Crest"
+              alt="Varwi Vokunyengetera International Official Crest"
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border-2 border-[#D4A72C] bg-[#102542] shrink-0"
             />
             <span>
-              <span className="sm:hidden">{t.brandShort}</span>
-              <span className="hidden sm:inline">{t.brandFull}</span>
+              <span className="xl:hidden">{t.brandShort}</span>
+              <span className="hidden xl:inline">{t.brandFull}</span>
             </span>
           </button>
 
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6"
+            className="hidden md:flex items-center gap-4 lg:gap-5"
           >
             {navItems.map((item) => {
               const active = activeTab === item.id;
@@ -702,7 +797,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`py-1.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`py-1.5 text-xs lg:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'border-[#D4A72C] text-[#102542] dark:text-[#E5B942]'
                       : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-[#102542] dark:hover:text-white'
@@ -714,21 +809,45 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div
+              role="status"
+              title={isOnline && cloudSynced ? t.cloudSyncedFull : t.offlineModeLabel}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 border ${
+                isOnline && cloudSynced
+                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
+                  : 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+              }`}
+            >
+              {isOnline && cloudSynced ? (
+                <>
+                  <Cloud className="w-3.5 h-3.5 shrink-0" />
+                  <span className="sm:hidden">{t.cloudSyncedCompact}</span>
+                  <span className="hidden sm:inline md:hidden lg:inline">{t.cloudSyncedFull}</span>
+                  <span className="hidden md:inline lg:hidden">{t.cloudSyncedCompact}</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.offlineModeLabel}</span>
+                </>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === 'en' ? 'sn' : 'en'))}
               aria-label="Switch language between English and ChiShona"
-              className="min-h-[44px] min-w-[44px] px-3 rounded-xl text-xs font-bold text-[#102542] dark:text-[#E5B942] hover:bg-[#102542]/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-2 sm:px-2.5 rounded-xl text-xs font-bold text-[#102542] dark:text-[#E5B942] hover:bg-[#102542]/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
             >
-              {lang === 'en' ? 'EN · SN' : 'SN · EN'}
+              {lang === 'en' ? 'EN·SN' : 'SN·EN'}
             </button>
 
             <button
               type="button"
               onClick={() => setDarkMode((prev) => !prev)}
               aria-label={darkMode ? t.lightModeLabel : t.darkModeLabel}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#102542] dark:text-slate-200 hover:bg-[#102542]/5 dark:hover:bg-white/10 transition-colors shrink-0"
+              className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-[#102542] dark:text-slate-200 hover:bg-[#102542]/5 dark:hover:bg-white/10 transition-colors shrink-0"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -736,9 +855,9 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-12 print:max-w-none print:p-0">
         {!isOnline ? (
-          <div className="mb-5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center gap-2">
+          <div className="no-print mb-5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center gap-2">
             <WifiOff className="w-4 h-4 shrink-0" />
             <span>{t.offlineBanner}</span>
           </div>
@@ -752,6 +871,8 @@ export default function App() {
             hubs={availableHubs}
             settings={settings}
             gallery={gallery}
+            logoUrl={logoUrl}
+            isAdminUnlocked={isAdminUnlocked}
             onUpdateEvent={handleUpdateEvent}
             onCreateFlyerFromEvent={(ev) => {
               setFlyerPrefillNotice(null);
@@ -794,8 +915,12 @@ export default function App() {
             t={t}
             members={members}
             hubs={availableHubs}
+            logoUrl={logoUrl}
             membershipBenchmark={settings.membershipBenchmark ?? 79}
             execCommittee={execCommittee}
+            isAdminUnlocked={isAdminUnlocked}
+            onUnlockAdmin={handleUnlockAdmin}
+            onLockAdmin={handleLockAdmin}
             onSaveExecCommittee={handleSaveExecCommittee}
             onResetExecCommittee={handleResetExecCommittee}
             onAddMember={handleAddMember}
@@ -838,13 +963,25 @@ export default function App() {
             onResetLogo={handleResetLogo}
             settings={settings}
             onSaveSettings={handleSaveSettings}
-            adminPin={adminPin}
+            isAdminUnlocked={isAdminUnlocked}
+            onUnlockAdmin={handleUnlockAdmin}
+            onLockAdmin={handleLockAdmin}
             onUpdateAdminPin={handleUpdatePin}
           />
         )}
       </main>
 
-      <footer className="border-t border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#0D1A2E] pb-20 md:pb-8 pt-6 px-4 sm:px-6">
+      {globalToast ? (
+        <div
+          role="status"
+          className="no-print fixed bottom-16 md:bottom-6 right-4 z-50 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-600 text-white px-4 py-3 text-xs font-bold shadow-lg flex items-center gap-2"
+        >
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{globalToast}</span>
+        </div>
+      ) : null}
+
+      <footer className="no-print border-t border-[#E6E1D8] dark:border-slate-800 bg-white dark:bg-[#0D1A2E] pb-20 md:pb-8 pt-6 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 text-center sm:text-left">
           <p>{t.departmentLine}</p>
           <p className="font-medium text-[#102542] dark:text-[#E5B942]">
@@ -856,7 +993,7 @@ export default function App() {
       {/* Mobile Fixed Thumb-Zone Bottom Navigation (<= 56px height) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5]/95 dark:bg-[#091322]/95 backdrop-blur-md pb-safe"
+        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E6E1D8] dark:border-slate-800 bg-[#FAF8F5]/95 dark:bg-[#091322]/95 backdrop-blur-md pb-safe"
       >
         <div className="grid grid-cols-5 h-14 items-center">
           {navItems.map((item) => {

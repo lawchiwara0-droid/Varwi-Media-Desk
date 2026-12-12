@@ -10,6 +10,7 @@ import {
   MapPin,
   MessageCircle,
   Pencil,
+  Printer,
   Share2,
   X,
   Youtube,
@@ -43,6 +44,8 @@ interface Props {
   hubs: string[];
   settings: MinistrySettings;
   gallery: GalleryPhoto[];
+  logoUrl: string;
+  isAdminUnlocked: boolean;
   onUpdateEvent: (id: string, ev: Omit<MinistryEvent, 'id' | 'authorId'>) => Promise<void>;
   onCreateFlyerFromEvent: (event: MinistryEvent) => void;
   onCreateFlyerFromNotice: (notice: NoticeFlyerPayload) => void;
@@ -56,6 +59,8 @@ export const HomeScheduleView: React.FC<Props> = ({
   hubs,
   settings,
   gallery,
+  logoUrl,
+  isAdminUnlocked,
   onUpdateEvent,
   onCreateFlyerFromEvent,
   onCreateFlyerFromNotice,
@@ -207,7 +212,8 @@ export const HomeScheduleView: React.FC<Props> = ({
   ];
 
   return (
-    <div className="space-y-9 sm:space-y-11">
+    <>
+    <div className="no-print space-y-9 sm:space-y-11">
       {/* Hero Banner & Official Team Showcase */}
       <section className="relative overflow-hidden rounded-3xl bg-[#0D1A2B] text-white border border-[#D4A72C]/45">
         {!heroImgError ? (
@@ -363,7 +369,7 @@ export const HomeScheduleView: React.FC<Props> = ({
                   ) : null}
 
                   <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
-                    {isEditing ? (
+                    {isAdminUnlocked && isEditing ? (
                       <form
                         onSubmit={(e) => void handleSaveFlagship(event, e)}
                         className="space-y-3"
@@ -520,14 +526,16 @@ export const HomeScheduleView: React.FC<Props> = ({
                             <span>{t.shareWhatsApp}</span>
                           </a>
 
-                          <button
-                            type="button"
-                            onClick={() => startEditingFlagship(event)}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 rounded-xl border border-white/20 text-slate-200 text-xs font-semibold hover:bg-white/10 transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5 shrink-0" />
-                            <span>{t.flagshipEditBtn}</span>
-                          </button>
+                          {isAdminUnlocked ? (
+                            <button
+                              type="button"
+                              onClick={() => startEditingFlagship(event)}
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 rounded-xl border border-white/20 text-slate-200 text-xs font-semibold hover:bg-white/10 transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t.flagshipEditBtn}</span>
+                            </button>
+                          ) : null}
                         </div>
                       </>
                     )}
@@ -669,13 +677,24 @@ export const HomeScheduleView: React.FC<Props> = ({
       {/* Upcoming Schedule, Rehearsals & All Night Prayer Section */}
       <section className="space-y-5">
         <div className="space-y-3.5">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#102542] dark:text-slate-100 [text-wrap:balance]">
-              {t.upcomingHeading}
-            </h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              {t.upcomingSubheading}
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#102542] dark:text-slate-100 [text-wrap:balance]">
+                {t.upcomingHeading}
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                {t.upcomingSubheading}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl border border-[#E6E1D8] dark:border-slate-700 bg-white dark:bg-[#102038] text-xs font-semibold text-[#102542] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <Printer className="w-4 h-4 text-[#D4A72C] shrink-0" />
+              <span>{t.printSavePdfBtn}</span>
+            </button>
           </div>
 
           {/* Regional Hub Filter Chips */}
@@ -895,5 +914,110 @@ export const HomeScheduleView: React.FC<Props> = ({
         </div>
       ) : null}
     </div>
+
+    {/* Pure-White A4 Print / Save as PDF Schedule View */}
+    <section className="print-only space-y-5 text-slate-900 bg-white">
+      <div className="flex items-center justify-between gap-4 border-b-2 border-slate-900 pb-3">
+        <div className="flex items-center gap-3">
+          <img
+            src={normalizeAssetUrl(logoUrl)}
+            alt="Varwi Vokunyengetera Logo"
+            className="w-12 h-12 rounded-full object-cover border border-slate-400"
+          />
+          <div>
+            <p className="text-[10pt] font-bold uppercase tracking-wider text-slate-700">
+              Reformed Church in Zimbabwe (RCZ) · Varwi Vokunyengetera International
+            </p>
+            <h1 className="text-lg font-bold text-slate-900">
+              {t.upcomingHeading} — 2027 Roadmap & Schedule
+            </h1>
+          </div>
+        </div>
+        <div className="text-right text-[8.5pt] text-slate-600">
+          <p>Hub Filter: {selectedHub === 'all' ? t.allHubsLabel : selectedHub}</p>
+          <p>Printed: {new Date().toLocaleDateString('en-GB')}</p>
+        </div>
+      </div>
+
+      {flagshipEvents.length > 0 ? (
+        <div className="space-y-2">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+            {t.flagshipHeading}
+          </h2>
+          <div className="grid grid-cols-2 gap-3">
+            {flagshipEvents.map((ev) => (
+              <div
+                key={ev.id}
+                className="print-avoid-break rounded border border-slate-300 p-3 bg-white"
+              >
+                <p className="text-[8.5pt] font-bold text-slate-700">
+                  {formatEventCategory(ev.category, lang)} · {ev.hub || inferRegionalHub(ev.congregation)}
+                </p>
+                <p className="text-[10.5pt] font-bold text-slate-900 mt-0.5">
+                  {lang === 'sn' ? ev.titleShona : ev.title}
+                </p>
+                <p className="text-[8.5pt] text-slate-700 mt-1">
+                  {ev.dateIso} · {ev.timeLabel} · {ev.venue}
+                </p>
+                <p className="text-[8.5pt] text-slate-600 mt-1">
+                  {lang === 'sn' ? ev.descriptionShona : ev.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="print-avoid-break rounded border border-slate-300 p-3 bg-white space-y-1">
+        <p className="text-[9.5pt] font-bold text-slate-900">{t.circularHeading}</p>
+        <p className="text-[8.5pt] text-slate-700">
+          • {t.circularSubTitle}: {t.circularSubBody}
+        </p>
+        <p className="text-[8.5pt] text-slate-700">
+          • {t.circularUniformTitle}: {t.circularUniformBody}
+        </p>
+        <p className="text-[8.5pt] text-slate-700">
+          • {t.circularElectionsTitle}: {t.circularElectionsBody}
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+          Scheduled Gatherings ({filteredEvents.length})
+        </h2>
+        <table className="print-table">
+          <thead>
+            <tr>
+              <th>Date & Time</th>
+              <th>Regional Hub & Congregation</th>
+              <th>Gathering & Venue</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredEvents.map((ev) => (
+              <tr key={ev.id} className="print-avoid-break">
+                <td>
+                  <div className="font-semibold">{ev.dateIso}</div>
+                  <div>{ev.timeLabel}</div>
+                </td>
+                <td>
+                  <div className="font-semibold">{ev.hub || inferRegionalHub(ev.congregation)}</div>
+                  <div>{ev.congregation}</div>
+                </td>
+                <td>
+                  <div className="font-semibold">
+                    {lang === 'sn' ? ev.titleShona : ev.title}
+                  </div>
+                  <div>{ev.venue}</div>
+                </td>
+                <td>{lang === 'sn' ? ev.descriptionShona : ev.description}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    </>
   );
 };

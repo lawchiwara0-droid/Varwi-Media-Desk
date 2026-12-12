@@ -17,6 +17,7 @@ import {
   getFirestore,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -99,13 +100,16 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
+export async function testConnection(): Promise<boolean> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
+      return false;
     }
+    return true;
   }
 }
 void testConnection();
@@ -340,6 +344,204 @@ export async function fetchMinistrySettings(): Promise<MinistrySettings | null> 
     console.warn('Settings fetch fallback to defaults:', error);
     return null;
   }
+}
+
+// --- Real-time live listeners (bounded & read-only) ---
+export function subscribePublicEvents(
+  onData: (items: MinistryEvent[]) => void,
+  onSync?: (ok: boolean) => void,
+) {
+  const q = query(
+    collection(db, 'events'),
+    where('isPublished', '==', true),
+    limit(40),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onSync?.(true);
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          const congregation = String(data.congregation || 'Harare Central');
+          return {
+            id: d.id,
+            title: String(data.title || ''),
+            titleShona: String(data.titleShona || ''),
+            category: normalizeEventCategory(data.category),
+            hub: data.hub ? String(data.hub) : inferRegionalHub(congregation),
+            congregation,
+            dateIso: String(data.dateIso || '2026-12-20'),
+            timeLabel: String(data.timeLabel || ''),
+            venue: String(data.venue || ''),
+            description: String(data.description || ''),
+            descriptionShona: String(data.descriptionShona || ''),
+            isPublished: Boolean(data.isPublished),
+            authorId: String(data.authorId || ''),
+          };
+        }),
+      );
+    },
+    (error) => {
+      console.warn('Events live sync fallback:', error);
+      onSync?.(false);
+    },
+  );
+}
+
+export function subscribePublicSongs(
+  onData: (items: WorshipSong[]) => void,
+  onSync?: (ok: boolean) => void,
+) {
+  const q = query(
+    collection(db, 'songs'),
+    where('isPublished', '==', true),
+    limit(60),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onSync?.(true);
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            title: String(data.title || ''),
+            titleShona: String(data.titleShona || ''),
+            language: data.language || 'bilingual',
+            musicalKey: String(data.musicalKey || 'C Major'),
+            tempo: String(data.tempo || '72 BPM'),
+            instrumentationNotes: String(data.instrumentationNotes || ''),
+            lyrics: String(data.lyrics || ''),
+            mediaUrl: String(data.mediaUrl || ''),
+            isPublished: Boolean(data.isPublished),
+            authorId: String(data.authorId || ''),
+          };
+        }),
+      );
+    },
+    (error) => {
+      console.warn('Songs live sync fallback:', error);
+      onSync?.(false);
+    },
+  );
+}
+
+export function subscribePublicPrayers(
+  onData: (items: PrayerEntry[]) => void,
+  onSync?: (ok: boolean) => void,
+) {
+  const q = query(
+    collection(db, 'prayers'),
+    where('status', '==', 'public'),
+    orderBy('createdAt', 'desc'),
+    limit(40),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onSync?.(true);
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            type: data.type === 'testimony' ? 'testimony' : 'prayer',
+            authorName: String(data.authorName || 'Anonymous'),
+            location: String(data.location || 'Global'),
+            message: String(data.message || ''),
+            amenCount: Number(data.amenCount || 0),
+            status: data.status === 'hidden' ? 'hidden' : 'public',
+            authorId: String(data.authorId || ''),
+            createdAtLabel: 'Synced',
+          };
+        }),
+      );
+    },
+    (error) => {
+      console.warn('Prayers live sync fallback:', error);
+      onSync?.(false);
+    },
+  );
+}
+
+export function subscribeMinistrySettings(
+  onData: (settings: MinistrySettings | null) => void,
+  onSync?: (ok: boolean) => void,
+) {
+  return onSnapshot(
+    doc(db, 'settings', 'ministry'),
+    (snap) => {
+      onSync?.(true);
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const data = snap.data();
+      const customHubs = Array.isArray(data.customHubs)
+        ? data.customHubs.filter((h): h is string => typeof h === 'string' && h.trim().length >= 2)
+        : [];
+      const rawBench = Number(data.membershipBenchmark);
+      const membershipBenchmark =
+        Number.isFinite(rawBench) && rawBench >= 1 && rawBench <= 10000
+          ? Math.round(rawBench)
+          : 79;
+      onData({
+        whatsappChannelUrl: String(data.whatsappChannelUrl || ''),
+        youtubeUrl: String(data.youtubeUrl || ''),
+        facebookUrl: String(data.facebookUrl || ''),
+        tiktokUrl: String(data.tiktokUrl || ''),
+        customHubs,
+        membershipBenchmark,
+      });
+    },
+    (error) => {
+      console.warn('Settings live sync fallback:', error);
+      onSync?.(false);
+    },
+  );
+}
+
+export function subscribeCloudMembers(onData: (items: MemberProfile[]) => void) {
+  if (!auth.currentUser) return () => {};
+  const q = query(collection(db, 'members'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          const congregation = String(data.congregation || 'Harare');
+          const role = normalizeRole(data.role);
+          return {
+            id: d.id,
+            fullName: String(data.fullName || ''),
+            sex: normalizeSex(data.sex),
+            hub: data.hub ? String(data.hub) : inferRegionalHub(congregation),
+            congregation,
+            rHuru: data.rHuru ? String(data.rHuru) : '',
+            mufundisiNameContact: data.mufundisiNameContact ? String(data.mufundisiNameContact) : '',
+            chairpersonNameContact: data.chairpersonNameContact ? String(data.chairpersonNameContact) : '',
+            role,
+            department: normalizeDepartment(data.department, role),
+            phone: String(data.phone || ''),
+            verifiedDec2026: Boolean(data.verifiedDec2026),
+            subscriptionTier: normalizeSubscriptionTier(data.subscriptionTier),
+            subscriptionPaid2027: Boolean(data.subscriptionPaid2027),
+            uniformReady: Boolean(data.uniformReady),
+            utezoBudgetUpToDate: Boolean(data.utezoBudgetUpToDate),
+            buildingPledgeStatus: normalizeBuildingPledgeStatus(data.buildingPledgeStatus),
+            isActive: Boolean(data.isActive),
+            authorId: String(data.authorId || ''),
+          };
+        }),
+      );
+    },
+    () => {
+      // Non-admin users fail silently on PII members collection
+    },
+  );
 }
 
 // --- Writes (strictly validated against firebase-blueprint.json) ---

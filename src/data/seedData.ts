@@ -11,7 +11,7 @@ import type {
 
 import { withBase } from '../utils/assetUrl';
 
-export const HERO_IMAGE_URL = withBase('images/team_rcz_lawn_hero_1796996929022.jpg');
+export const HERO_IMAGE_URL = withBase('assets/aistudio/image_b5e2c3a4.png');
 export const SANCTUARY_CHOIR_URL = withBase('images/team_uniform_choir_hero_1796996367544.jpg');
 export const TEAM_FELLOWSHIP_URL = withBase('images/team_fellowship_portrait_1796996366011.jpg');
 export const TEAM_WORSHIP_ACTION_URL = withBase('images/team_media_worship_action_1796996365972.jpg');

@@ -299,17 +299,31 @@ export const FlyerMakerView: React.FC<Props> = ({
     const bodyInk = isLight ? '#2B3D55' : '#F3F6FA';
     const frameStroke = isLight ? 'rgba(16, 37, 66, 0.2)' : 'rgba(212, 167, 44, 0.55)';
 
-    // Subtle Official RCZ Crest Watermark centered behind text
+    // Subtle Official Varwi Crest Watermark centered behind text
     if (showCrestWatermark && loadedLogoImg) {
       const wmSize = aspect === 'status' ? 560 : 480;
       const wmX = width / 2;
       const wmY = height * 0.54;
+      const insetX = loadedLogoImg.width * 0.06;
+      const insetY = loadedLogoImg.height * 0.06;
+      const srcW = Math.max(1, loadedLogoImg.width - insetX * 2);
+      const srcH = Math.max(1, loadedLogoImg.height - insetY * 2);
       ctx.save();
       ctx.globalAlpha = isLight ? 0.08 : 0.1;
       ctx.beginPath();
       ctx.arc(wmX, wmY, wmSize / 2, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(loadedLogoImg, wmX - wmSize / 2, wmY - wmSize / 2, wmSize, wmSize);
+      ctx.drawImage(
+        loadedLogoImg,
+        insetX,
+        insetY,
+        srcW,
+        srcH,
+        wmX - wmSize / 2,
+        wmY - wmSize / 2,
+        wmSize,
+        wmSize,
+      );
       ctx.restore();
     }
 
@@ -323,16 +337,24 @@ export const FlyerMakerView: React.FC<Props> = ({
     ctx.lineWidth = 1.5;
     ctx.strokeRect(pad + 14, pad + 14, width - (pad + 14) * 2, height - (pad + 14) * 2);
 
-    // Official RCZ Crest Emblem at top center
+    // Official Varwi Crest Emblem at top center
     const emblemY = aspect === 'status' ? 210 : 134;
     const crestRadius = aspect === 'status' ? 54 : 44;
     if (loadedLogoImg) {
+      const insetX = loadedLogoImg.width * 0.06;
+      const insetY = loadedLogoImg.height * 0.06;
+      const srcW = Math.max(1, loadedLogoImg.width - insetX * 2);
+      const srcH = Math.max(1, loadedLogoImg.height - insetY * 2);
       ctx.save();
       ctx.beginPath();
       ctx.arc(width / 2, emblemY, crestRadius, 0, Math.PI * 2);
       ctx.clip();
       ctx.drawImage(
         loadedLogoImg,
+        insetX,
+        insetY,
+        srcW,
+        srcH,
         width / 2 - crestRadius,
         emblemY - crestRadius,
         crestRadius * 2,

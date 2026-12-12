@@ -263,6 +263,22 @@ export interface Dictionary {
   adminBenchmarkDesc: string;
   adminBenchmarkLabel: string;
   adminBenchmarkSaveBtn: string;
+  // Sync Status, Role Permissions & A4 Print
+  cloudSyncedFull: string;
+  cloudSyncedCompact: string;
+  offlineModeLabel: string;
+  savedSyncedToast: string;
+  savedOfflineToast: string;
+  adminUnlockShortBtn: string;
+  adminModeActiveBtn: string;
+  adminPinPromptTitle: string;
+  publicRegisterBtn: string;
+  publicRegisterFormTitle: string;
+  publicPendingNotice: string;
+  statusPendingVerification: string;
+  statusVerified: string;
+  bulkDefaultHubLabel: string;
+  printSavePdfBtn: string;
 }
 
 export const TRANSLATIONS: Record<Language, Dictionary> = {
@@ -532,6 +548,22 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
       'Official tentative Praise & Worship membership target (default 79) shown on the Members verification progress bar.',
     adminBenchmarkLabel: 'Target Verified Members',
     adminBenchmarkSaveBtn: 'Save Target',
+    cloudSyncedFull: 'Cloud Synced ✓ (Live across all phones)',
+    cloudSyncedCompact: 'Cloud Synced ✓',
+    offlineModeLabel: 'Offline Mode',
+    savedSyncedToast: 'Saved & synced to all phones',
+    savedOfflineToast: 'Saved locally (Offline Mode)',
+    adminUnlockShortBtn: 'Admin Unlock',
+    adminModeActiveBtn: 'Admin Mode Active · Lock',
+    adminPinPromptTitle: 'Unlock Admin Mode (Default PIN 1234)',
+    publicRegisterBtn: '+ Register Member (31 Dec 2026)',
+    publicRegisterFormTitle: 'Submit 31 Dec 2026 Member Registration',
+    publicPendingNotice:
+      'Public submissions are saved as "Pending Verification" until confirmed by your Hub Leader or Admin.',
+    statusPendingVerification: 'Pending Verification',
+    statusVerified: '31 Dec Verified ✓',
+    bulkDefaultHubLabel: 'Default Regional Hub for Imported Members',
+    printSavePdfBtn: 'Print / Save PDF (A4)',
   },
   sn: {
     brandShort: 'RCZ · Varwi Media',
@@ -799,6 +831,22 @@ export const TRANSLATIONS: Record<Language, Dictionary> = {
       'Huwandu hwenhengo dzinotarisirwa paRegister (default 79) hunoonekwa paMembers tab.',
     adminBenchmarkLabel: 'Huwandu hweNhengo (Target)',
     adminBenchmarkSaveBtn: 'Chengetedza Target',
+    cloudSyncedFull: 'Cloud Synced ✓ (Live across all phones)',
+    cloudSyncedCompact: 'Cloud Synced ✓',
+    offlineModeLabel: 'Offline Mode',
+    savedSyncedToast: 'Saved & synced to all phones',
+    savedOfflineToast: 'Zvakachengetedzwa pafoni (Offline Mode)',
+    adminUnlockShortBtn: 'Admin Unlock',
+    adminModeActiveBtn: 'Admin Mode · Kiya',
+    adminPinPromptTitle: 'Vhura Admin Mode (PIN 1234)',
+    publicRegisterBtn: '+ Nyoresa Nhengo (31 Dec 2026)',
+    publicRegisterFormTitle: 'Nyoresa Zita Rako paRegister ya31 Dec 2026',
+    publicPendingNotice:
+      'Zita rako rinochengetwa riri "Pending Verification" kusvikira rasimbiswa neAdmin kana Mutungamiriri weHub.',
+    statusPendingVerification: 'Pending Verification',
+    statusVerified: '31 Dec Verified ✓',
+    bulkDefaultHubLabel: 'Regional Hub yeNhengo Dziri Kupinzwa',
+    printSavePdfBtn: 'Print / Save PDF (A4)',
   },
 };
 
